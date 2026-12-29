@@ -5,11 +5,21 @@ import { useAuth } from "../context/AuthContext";
 import { api, errorMessage } from "../services/api";
 import { Button, Field, Notice } from "../components/UI";
 
+function SaveCode({ code, next }: { code: string; next: string }) {
+  return <div className="auth-page simple-auth"><div className="auth-simple-card">
+    <h2>Save your recovery code</h2>
+    <p>Keep this in your password manager. It can reset your password once within a year. You won’t see it again.</p>
+    <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",userSelect:"all",margin:"24px 0"}}>{code}</pre>
+    <Link to={next}>I’ve saved my code. Continue →</Link>
+  </div></div>;
+}
+
 export function AuthPage({ register = false }: { register?: boolean }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const { signIn, signUp } = useAuth();
   const navigate = useNavigate();
@@ -18,12 +28,13 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     setError("");
     setBusy(true);
     try {
-      if (register) await signUp(name, email, password);
+      if (register) return setCode(await signUp(name, email, password));
       else await signIn(email, password);
       navigate("/app");
     } catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   };
+  if (code) return <SaveCode code={code} next="/app" />;
   return (
     <div className="auth-page">
       <section className="auth-side">
@@ -66,14 +77,16 @@ export function ForgotPasswordPage() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [resetMode, setResetMode] = useState(Boolean(initialToken));
+  const [resetMode, setResetMode] = useState(true);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
       const { data } = resetMode
         ? await api.post("/auth/reset-password", { token, password })
         : await api.post("/auth/forgot-password", { email });
+      if (data.recoveryCode) return setCode(data.recoveryCode);
       setMessage(data.resetToken ? `Development reset token: ${data.resetToken}` : data.message);
       if (data.resetToken) {
         setToken(data.resetToken);
@@ -82,19 +95,21 @@ export function ForgotPasswordPage() {
     } catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   };
+  if (code) return <SaveCode code={code} next="/login" />;
   return <div className="auth-page simple-auth">
     <div className="auth-simple-card">
       <Link to="/" className="brand-lockup"><span className="brand-symbol"><Command size={18} /></span>postpilot<span className="brand-ai">.ai</span></Link>
       <h2>{resetMode ? "Choose a new password" : "Reset your password"}</h2>
-      <p className="auth-subtitle">{resetMode ? "Set a new password for your account." : "Enter your email and we'll help you get back in."}</p>
+      <p className="auth-subtitle">{resetMode ? "Enter your saved one-time code or email reset token." : "Enter your email and we'll help you get back in."}</p>
       {error && <Notice message={error} />}{message && <Notice message={message} kind="success" />}
       <form className="form-stack" onSubmit={(event) => void submit(event)}>
         {resetMode ? <>
-          <Field label="Reset token"><input value={token} onChange={(event) => setToken(event.target.value)} required /></Field>
+          <Field label="Recovery code"><input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} required /></Field>
           <Field label="New password"><input type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>
         </> : <Field label="Email address"><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field>}
         <Button disabled={busy} className="button-full">{busy ? "Please wait…" : resetMode ? "Update password" : "Send reset instructions"}</Button>
       </form>
+      {(import.meta.env.DEV || import.meta.env.VITE_EMAIL_RECOVERY === "true") && <button type="button" onClick={() => setResetMode(!resetMode)}>{resetMode ? "Request email reset" : "Use recovery code"}</button>}
       <Link to="/login" className="auth-back standalone"><ArrowLeft size={16} /> Back to sign in</Link>
     </div>
   </div>;

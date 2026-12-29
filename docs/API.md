@@ -6,11 +6,11 @@ Base URL for local development: `http://localhost:4000/api`. JSON responses use 
 
 | Method | Path | Auth | Purpose |
 |---|---|---:|---|
-| POST | `/auth/register` | No | Create an account (`name`, `email`, `password`; password minimum 8) |
+| POST | `/auth/register` | No | Create an account and return a single-use recoveryCode (`name`, `email`, `password`; password minimum 8) |
 | POST | `/auth/login` | No | Sign in |
 | POST | `/auth/logout` | No | Clear the session cookie |
 | POST | `/auth/forgot-password` | No | Request reset email; development returns a reset token |
-| POST | `/auth/reset-password` | No | Reset using `token` and a new `password` |
+| POST | `/auth/reset-password` | No | Exchange a recovery code or email token in `token` and a new `password` for a replacement recoveryCode |
 | GET | `/auth/me` | Yes | Current user and plan |
 | PUT | `/auth/password` | Yes | Change password with `currentPassword` and `newPassword` |
 

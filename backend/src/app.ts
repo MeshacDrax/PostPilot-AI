@@ -18,6 +18,7 @@ const app = express();
 const frontendUrl = process.env.FRONTEND_URL ?? "http://localhost:5173";
 
 app.disable("x-powered-by");
+if (process.env.VERCEL) app.set("trust proxy", 1);
 app.use(helmet());
 app.use(cors({ origin: frontendUrl, credentials: true }));
 app.use(express.json({ limit: "32kb" }));
@@ -33,6 +34,11 @@ app.use(
   }),
 );
 app.get("/api/health", healthController);
+if (process.env.VERCEL && !process.env.DATABASE_URL) {
+  app.use("/api", (_req, res) => res.status(503).json({
+    success: false, message: "Account services are awaiting database setup. Please try again later.",
+  }));
+}
 app.use("/api/auth", authRoutes);
 app.use("/api/ai", requireAuth, aiRoutes);
 app.use("/api", requireAuth, workspaceRoutes);

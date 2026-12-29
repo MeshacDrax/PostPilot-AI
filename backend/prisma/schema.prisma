@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -36,6 +36,7 @@ model User {
   name                String
   email               String               @unique @db.VarChar(254)
   passwordHash        String
+  sessionVersion      Int                  @default(0)
   brands              Brand[]
   contents            Content[]
   calendarPosts       CalendarPost[]

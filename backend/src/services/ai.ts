@@ -1,3 +1,4 @@
+import { getVercelOidcToken } from "@vercel/oidc";
 import { ApiError } from "../utils/http";
 import { prisma } from "../db";
 import { decryptAiApiKey } from "./aiCredentials";
@@ -59,10 +60,13 @@ export type AiConfiguration = {
 
 type ResolvedAiConfiguration = AiConfiguration & { apiKey?: string };
 
-function readServerAiConfiguration(): ResolvedAiConfiguration {
-  const apiKey = process.env.AI_API_KEY?.trim().replace(/^Bearer\s+/i, "");
+async function readServerAiConfiguration(): Promise<ResolvedAiConfiguration> {
+  let apiKey = process.env.AI_API_KEY?.trim().replace(/^Bearer\s+/i, "");
   const model = process.env.AI_MODEL?.trim() || "gpt-4o-mini";
   const configuredBaseUrl = process.env.AI_BASE_URL?.trim() || "https://api.openai.com/v1";
+  if (!apiKey && process.env.VERCEL && process.env.AI_GATEWAY_ENABLED === "true" && configuredBaseUrl === "https://ai-gateway.vercel.sh/v1") {
+    apiKey = await getVercelOidcToken().catch(() => undefined);
+  }
 
   try {
     const url = new URL(configuredBaseUrl);

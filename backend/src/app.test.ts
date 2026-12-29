@@ -6,7 +6,7 @@ import { encryptAiApiKey } from "./services/aiCredentials";
 
 const { prisma } = vi.hoisted(() => ({
   prisma: {
-    user: { findUnique: vi.fn(), create: vi.fn() },
+    user: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
     brand: { findMany: vi.fn() },
     content: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     subscription: { findUnique: vi.fn() },
@@ -22,7 +22,7 @@ vi.mock("./db", () => ({ prisma }));
 import app from "./app";
 
 const secret = "test-secret-for-postpilot-authentication-0123456789";
-const sessionCookie = () => `postpilot_session=${jwt.sign({ sub: "user-1" }, secret)}`;
+const sessionCookie = () => `postpilot_session=${jwt.sign({ sub: "user-1", version: 0 }, secret)}`;
 
 beforeEach(() => {
   process.env.JWT_SECRET = secret;
@@ -30,6 +30,7 @@ beforeEach(() => {
   delete process.env.AI_API_KEY;
   delete process.env.AI_CREDENTIALS_SECRET;
   vi.resetAllMocks();
+  prisma.user.findFirst.mockResolvedValue({ id: "user-1" });
   prisma.aIConnection.findUnique.mockResolvedValue(null);
   prisma.aIConnection.deleteMany.mockResolvedValue({ count: 0 });
   prisma.researchConnection.findUnique.mockResolvedValue(null);
@@ -54,9 +55,18 @@ describe("authentication API", () => {
     expect(response.status).toBe(201);
     expect(response.body.user.email).toBe("alex@example.com");
     expect(response.headers["set-cookie"][0]).toContain("postpilot_session=");
+    expect(response.body.recoveryCode).toMatch(/^[a-f0-9]{40}$/);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(prisma.user.create.mock.calls[0][0].data.passwordResetTokens.create.tokenHash).not.toEqual(response.body.recoveryCode);
     const submittedHash = prisma.user.create.mock.calls[0][0].data.passwordHash;
     expect(submittedHash).not.toBe("safe-password-123");
     expect(await bcrypt.compare("safe-password-123", submittedHash)).toBe(true);
+  });
+
+  it("rejects sessions revoked by a password reset", async () => {
+    prisma.user.findFirst.mockResolvedValue(null);
+    await request(app).get("/api/auth/me").set("Cookie", sessionCookie()).expect(401);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it("authenticates a user with a valid password", async () => {

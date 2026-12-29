@@ -18,7 +18,8 @@ const templates = [
 ] as const;
 
 async function main() {
-  if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "true") {
+  const templatesOnly = process.argv.includes("--templates-only");
+  if (!templatesOnly && process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "true") {
     throw new Error("Demo seeding is disabled in production unless ALLOW_DEMO_SEED=true is explicitly set.");
   }
 
@@ -30,6 +31,7 @@ async function main() {
     });
   }
 
+  if (templatesOnly) return;
   const email = process.env.DEMO_EMAIL ?? "demo@postpilot.local";
   const password = process.env.DEMO_PASSWORD ?? "DemoPass123!";
   const passwordHash = await bcrypt.hash(password, 12);

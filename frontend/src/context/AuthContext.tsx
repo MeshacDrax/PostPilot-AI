@@ -7,7 +7,7 @@ type AuthState = {
   user: User | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string) => Promise<string>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
@@ -50,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signUp: async (name, email, password) => {
       const { data } = await api.post("/auth/register", { name, email, password });
       setUser(data.user);
+      return data.recoveryCode;
     },
     signOut: async () => {
       await api.post("/auth/logout");

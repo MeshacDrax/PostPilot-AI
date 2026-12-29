@@ -1,6 +1,6 @@
 # PostPilot AI
 
-PostPilot AI is a TypeScript SaaS MVP for generating, editing, saving, and planning social-media content. It uses React + Vite + Tailwind in the browser, an Express API, Prisma, and MySQL.
+PostPilot AI is a TypeScript SaaS MVP for generating, editing, saving, and planning social-media content. It uses React + Vite + Tailwind in the browser, an Express API, Prisma, and PostgreSQL.
 
 ## What works
 
@@ -18,7 +18,7 @@ Paid checkout, team/client workspaces, and direct social publishing are not enab
 ## Requirements
 
 - Node.js 20 LTS or newer (includes `npm`)
-- MySQL 8.x; XAMPP's MySQL service is suitable for local development
+- PostgreSQL 16 or newer
 - An OpenAI-compatible AI API key for actual AI generation
 - SMTP credentials for production password-reset email
 
@@ -33,11 +33,11 @@ Run these commands from the repository root in PowerShell. Use `npm.cmd` if the 
    npm.cmd --version
    ```
 
-2. Install XAMPP, open its Control Panel, and start **MySQL**.
-3. Create an empty database with MySQL Workbench or XAMPP's MySQL command-line client:
+2. Install and start PostgreSQL.
+3. Use psql to create an empty database.
 
    ```sql
-   CREATE DATABASE postpilot CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE DATABASE postpilot;
    ```
 
 4. Copy the environment template and edit `.env` in the project root:
@@ -46,10 +46,10 @@ Run these commands from the repository root in PowerShell. Use `npm.cmd` if the 
    Copy-Item .env.example .env
    ```
 
-   Set `DATABASE_URL` to your MySQL username/password and database. For a common local XAMPP setup:
+   Set `DATABASE_URL` to your PostgreSQL username/password and database. For example:
 
    ```dotenv
-   DATABASE_URL="mysql://root:@localhost:3306/postpilot"
+   DATABASE_URL="postgresql://postgres:password@localhost:5432/postpilot"
    JWT_SECRET="replace-with-a-random-secret-at-least-32-characters-long"
    AI_API_KEY="your-server-side-provider-key"
    AI_CREDENTIALS_SECRET="64-character-hex-secret-for-encrypting-account-provider-keys"
@@ -79,6 +79,10 @@ Run these commands from the repository root in PowerShell. Use `npm.cmd` if the 
 7. Open [http://localhost:5173](http://localhost:5173). The API health endpoint is [http://localhost:4000/api/health](http://localhost:4000/api/health).
 
 The backend defaults to port `4000`. Content generation remains usable before you configure an AI provider: the API generates a tailored local draft from the supplied details and persists it normally. AI-generated copy, ideas, hashtags, and rewriting require a connected provider. If deploying the frontend and API on different hosts, set the frontend build variable `VITE_API_URL` to the public API base URL (including `/api`) and set the API's `FRONTEND_URL` to the exact frontend origin.
+
+## Account recovery
+
+Save the one-time recovery code at registration and after each reset. It expires after one year. Only its hash is stored. A successful reset invalidates prior codes and sessions. To offer optional email recovery set `VITE_EMAIL_RECOVERY=true` at build time and configure SMTP.
 
 ## Password reset email
 
@@ -116,6 +120,12 @@ npm.cmd run db:seed
 
 ## Deployment
 
+### Vercel
+
+Deploy the repository root using vercel.json. Connect a new Neon PostgreSQL database with DATABASE_URL in Production. The production build applies migrations and seeds templates only. Leave VITE_API_URL unset. Keep JWT_SECRET and AI_CREDENTIALS_SECRET private. Enable secure cookies and set FRONTEND_URL to the project origin. The original MySQL migrations are archived under database/mysql and existing MySQL data requires a separate import.
+
+For Vercel AI Gateway with OIDC, set AI_GATEWAY_ENABLED=true, AI_BASE_URL=https://ai-gateway.vercel.sh/v1 and AI_MODEL to an available model after enabling team access. Alternatively set AI_API_KEY, AI_BASE_URL and AI_MODEL for an OpenAI-compatible service. Without a provider the generator labels drafts as local.
+
 ### Single-domain hosting
 
 Run `npm ci` and `npm run build` from the repository root with `VITE_API_URL` unset. Keep both build directories. Set `SERVE_FRONTEND=true` and run `npm start --workspace backend` from the root. Express serves the React app and API on one origin. Set `FRONTEND_URL` to that HTTPS origin and configure production secrets and migrations as described below. Confirm that refreshing `/app/calendar` loads the app and `/api/health` returns JSON.
@@ -126,7 +136,7 @@ Use HTTPS subdomains of the same site or reverse proxy `/api` through the fronte
 
 - **Frontend:** build `frontend` with `npm run build --workspace frontend`; deploy the generated `frontend/dist` directory to Vercel or another static host. Set `VITE_API_URL` at build time.
 - **Backend:** deploy the Node.js workspace (`npm run build --workspace backend`, then `npm run start --workspace backend`) to Render, Railway, or a VPS.
-- **Database:** use managed MySQL and set `DATABASE_URL`. Apply committed migrations during deployment with `prisma migrate deploy`.
+- **Database:** use managed PostgreSQL and set `DATABASE_URL`. Apply committed migrations during deployment with `prisma migrate deploy`.
 - Set a long random `JWT_SECRET`, `NODE_ENV=production`, `COOKIE_SECURE=true`, the exact `FRONTEND_URL`, AI provider credentials, and SMTP credentials. Configure TLS and restrict database access to the API service.
 - The browser session cookie is HTTP-only and SameSite Strict. CORS only allows the configured frontend origin.
 
@@ -144,7 +154,7 @@ frontend/                 React + TypeScript + Vite + Tailwind application
   src/utils/              Shared utilities
 backend/                  Express + TypeScript API
   src/controllers/        Health endpoint controller
-  prisma/schema.prisma    MySQL data model
+  prisma/schema.prisma    PostgreSQL data model
   prisma/seed.ts          Idempotent demo and template seed
   src/middleware/         Session authentication
   src/routes/             REST endpoints

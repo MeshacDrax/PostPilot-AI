@@ -1,0 +1,9 @@
+{
+  "buildCommand":"sh vercel-build.sh",
+  "outputDirectory":"frontend/dist",
+  "functions":{"api/index.js":{"maxDuration":60,"includeFiles":"node_modules/.prisma/client/**"}},
+  "rewrites":[
+    {"source":"/api/(.*)","destination":"/api"},
+    {"source":"/((?!api/|assets/).*)","destination":"/index.html"}
+  ]
+}
