@@ -64,8 +64,11 @@ async function readServerAiConfiguration(): Promise<ResolvedAiConfiguration> {
   let apiKey = process.env.AI_API_KEY?.trim().replace(/^Bearer\s+/i, "");
   const model = process.env.AI_MODEL?.trim() || "gpt-4o-mini";
   const configuredBaseUrl = process.env.AI_BASE_URL?.trim() || "https://api.openai.com/v1";
-  if (!apiKey && process.env.VERCEL && process.env.AI_GATEWAY_ENABLED === "true" && configuredBaseUrl === "https://ai-gateway.vercel.sh/v1") {
-    apiKey = await getVercelOidcToken().catch(() => undefined);
+  if (!apiKey && configuredBaseUrl.replace(/\/+$/, "") === "https://ai-gateway.vercel.sh/v1") {
+    apiKey = process.env.AI_GATEWAY_API_KEY?.trim();
+    if (!apiKey && process.env.VERCEL && process.env.AI_GATEWAY_ENABLED === "true") {
+      apiKey = await getVercelOidcToken().catch(() => undefined);
+    }
   }
 
   try {

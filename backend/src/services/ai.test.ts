@@ -47,6 +47,16 @@ describe("buildVariationTones", () => {
 });
 
 describe("AI provider configuration", () => {
+  it("uses a Gateway key only for Vercel's endpoint", async () => {
+    vi.stubEnv("AI_API_KEY", "");
+    vi.stubEnv("AI_GATEWAY_API_KEY", "gateway-test-only");
+    vi.stubEnv("AI_BASE_URL", "https://ai-gateway.vercel.sh/v1/");
+    expect((await getAiConfiguration()).apiKey).toBe("gateway-test-only");
+    expect(JSON.stringify(await getPublicAiConfiguration())).not.toContain("gateway-test-only");
+    vi.stubEnv("AI_BASE_URL", "https://other.example/v1");
+    expect((await getAiConfiguration()).configured).toBe(false);
+  });
+
   it("normalizes completion endpoint URLs without duplicating the route", () => {
     expect(getAiCompletionUrl("https://api.openai.com/v1/")).toBe("https://api.openai.com/v1/chat/completions");
     expect(getAiCompletionUrl("https://provider.example/v1/chat/completions/")).toBe("https://provider.example/v1/chat/completions");

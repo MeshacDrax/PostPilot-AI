@@ -315,3 +315,17 @@ describe("protected content API", () => {
     expect(response.body.content.isSaved).toBe(true);
   });
 });
+
+describe("service readiness", () => {
+  it("accepts an empty initialized database", async () => {
+    prisma.user.findFirst.mockResolvedValueOnce(null);
+    await request(app).get("/api/ready").expect(200);
+  });
+
+  it("distinguishes a running process from database availability", async () => {
+    prisma.user.findFirst.mockRejectedValueOnce(new Error("private detail"));
+    const response = await request(app).get("/api/ready").expect(503);
+    expect(response.text).not.toContain("private detail");
+    await request(app).get("/api/health").expect(200);
+  });
+});

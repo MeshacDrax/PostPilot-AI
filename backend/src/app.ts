@@ -6,7 +6,7 @@ import cors from "cors";
 import express from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
-import { healthController } from "./controllers/health";
+import { healthController, readinessController } from "./controllers/health";
 import { requireAuth } from "./middleware/auth";
 import aiRoutes from "./routes/ai";
 import authRoutes from "./routes/auth";
@@ -39,6 +39,7 @@ if (process.env.VERCEL && !process.env.DATABASE_URL) {
     success: false, message: "Account services are awaiting database setup. Please try again later.",
   }));
 }
+app.get("/api/ready", readinessController);
 app.use("/api/auth", authRoutes);
 app.use("/api/ai", requireAuth, aiRoutes);
 app.use("/api", requireAuth, workspaceRoutes);
