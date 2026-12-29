@@ -22,7 +22,8 @@ async function getBrand(userId: string, brandId?: string) {
 router.post(
   "/generate",
   asyncHandler(async (req, res) => {
-    const input = generationSchema.parse(req.body);
+    const input = generationSchema.extend({deviceDraft:z.string().trim().min(1).max(8000).optional()}).parse(req.body);
+    if(input.deviceDraft && (input.deepResearch || input.variations))throw new ApiError(400,"Device AI supports single drafts without research.");
     const [brand, template] = await Promise.all([
       getBrand(req.user!.id, input.brandId),
       input.templateId ? prisma.template.findUnique({ where: { id: input.templateId } }) : Promise.resolve(null),
@@ -46,7 +47,7 @@ router.post(
         tone: tonesToGenerate[0],
         brand,
       };
-      const results = await Promise.all(
+      const results = input.deviceDraft ? [{text:input.deviceDraft,source:"device",tokensUsed:0}] : await Promise.all(
         tonesToGenerate.map((tone) => generateContent({ ...promptInput, tone }, req.user!.id, research)),
       );
       const texts = results.map((result) => result.text);
@@ -73,7 +74,7 @@ router.post(
       res.status(201).json({
         success: true,
         content,
-        generationMode: results.some((result) => result.source === "ai") ? "ai" : "local",
+        generationMode: input.deviceDraft ? "device" : results.some((result) => result.source === "ai") ? "ai" : "local",
         ...(research ? { research } : {}),
       });
     } catch (error) {
@@ -265,7 +266,6 @@ router.post(
 router.post(
   "/:id/schedule",
   asyncHandler(async (req, res) => {
-    await ensurePlan(req.user!.id, ["CREATOR", "BUSINESS", "AGENCY"], "Content calendar");
     const input = z.object({ scheduledAt: z.string().datetime(), title: z.string().max(200).optional() }).parse(req.body);
     const content = await prisma.content.findFirst({ where: { id: req.params.id, userId: req.user!.id } });
     if (!content) throw new ApiError(404, "Content not found.");

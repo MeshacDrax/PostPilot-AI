@@ -1,9 +1,11 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useRef, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Copy, Heart,
   Pencil, Plus, RefreshCw, Save, Sparkles, Trash2, WandSparkles, X,
 } from "lucide-react";
+import { Publisher } from "../components/Publisher";
+import { writeOnDevice } from "../services/writer";
 import { api, errorMessage } from "../services/api";
 import { useLoad } from "../hooks/useLoad";
 import { useAuth } from "../context/AuthContext";
@@ -101,7 +103,11 @@ export function GeneratorPage() {
   const [researchConfigured, setResearchConfigured] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [selectedVariation, setSelectedVariation] = useState<string | null>(null);
-  const [generationMode, setGenerationMode] = useState<"ai" | "local" | null>(null);
+  const [device,setDevice] = useState(false);
+  const [progress,setProgress] = useState<number|null>(null);
+  const controller=useRef<AbortController|null>(null);
+  useEffect(()=>()=>controller.current?.abort(),[]);
+  const [generationMode, setGenerationMode] = useState<"ai" | "local" | "device" | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -120,13 +126,23 @@ export function GeneratorPage() {
   const generate = async (event?: FormEvent) => {
     event?.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
-      const { data } = await api.post("/content/generate", form);
+      let deviceDraft:string|undefined;
+      if(device){
+        if(form.deepResearch||form.variations)throw new Error("Turn off research and variations for device AI.");
+        controller.current=new AbortController();
+        setProgress(0);
+        const context=[form.audience,form.keyMessage,form.keywords,form.callToAction,form.location,form.price,form.website,form.contactInformation,brands.find(b=>b.id===form.brandId)?.name,templates.find(t=>t.id===form.templateId)?.prompt].filter(Boolean).join(". ");
+        try{
+          deviceDraft=await writeOnDevice("Write a "+form.length+" "+form.tone+" "+form.contentType+" "+form.platform+" post about "+form.description.slice(0,1800)+". "+context.slice(0,800),form.length==="Short"?120:form.length==="Medium"?190:260,setProgress,controller.current.signal);
+        }finally{setProgress(null)}
+      }
+      const { data } = await api.post("/content/generate", {...form,deviceDraft});
       setDraft({ ...data.content, research: data.research as DraftResearch | undefined }); setSelectedVariation(data.content.variations?.[0]?.id ?? null);
       setGenerationMode(data.generationMode ?? "ai");
       setNotice(data.research
         ? `Your researched draft is ready with ${data.research.sources.length} cited sources.`
         : data.generationMode === "local"
-          ? "Your draft is ready. Connect an AI provider for AI-powered writing."
+          ? "Your draft is ready. Select Free device AI to generate a draft in your browser."
           : "Your new draft is ready. Make it yours, then save it to your library.");
     } catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
@@ -167,14 +183,7 @@ export function GeneratorPage() {
   };
   const schedule = async () => {
     if (!draft) return;
-    const when = window.prompt("Enter a future date and time (for example, 2026-12-24T10:00)");
-    if (!when) return;
-    setBusy(true); setError("");
-    try {
-      await api.post(`/content/${draft.id}/schedule`, { scheduledAt: new Date(when).toISOString() });
-      setNotice("Added to your content calendar.");
-    } catch (failure) { setError(errorText(failure)); }
-    finally { setBusy(false); }
+    navigate("/app/calendar",{state:{draft:{title:(draft.title||draft.contentType).slice(0,200),text:draft.text,platform:draft.platform}}});
   };
   const useVariation = (variation: NonNullable<Draft["variations"]>[number]) => {
     setSelectedVariation(variation.id);
@@ -190,6 +199,11 @@ export function GeneratorPage() {
     {error && <Notice message={error} />}{notice && <Notice message={notice} kind="success" />}
     <div className="generator-layout">
       <form className="panel generator-form" onSubmit={(event) => void generate(event)}>
+        <div className="device-option">
+          <label><input type="checkbox" disabled={busy} checked={device} onChange={e=>setDevice(e.target.checked)}/> Free device AI</label>
+          <p>SmolLM2 runs in this browser without an API key. First use downloads about 160 MB. Drafts save to your account and count toward monthly usage.</p>
+          {progress!==null&&<p role="status">{progress===100?"Writing on this device…":"Loading model… "+progress+"%"} <button type="button" onClick={()=>controller.current?.abort()}>Cancel</button></p>}
+        </div>
         <div className="form-section-heading"><span>01</span><div><strong>Set the scene</strong><small>Where will this post live?</small></div></div>
         <div className="field-grid two">
           <Field label="Platform"><select value={form.platform} onChange={(e) => update("platform", e.target.value)}>{platforms.map((item) => <option key={item}>{item}</option>)}</select></Field>
@@ -253,7 +267,7 @@ export function GeneratorPage() {
         <p className="form-footnote">AI drafts are a starting point. Give them your final human touch.</p>
       </form>
       <section className="panel result-panel">
-        <div className="result-header"><div><span className="eyebrow">YOUR DRAFT</span><h2>{draft ? "A fresh first take" : "A little room for an idea"}</h2></div>{draft && <div className="draft-badges"><span className="soft-pill">{draft.platform}</span><span className={`generation-pill ${generationMode ?? "ai"}`}>{generationMode === "local" ? "LOCAL DRAFT" : "AI DRAFT"}</span></div>}</div>
+        <div className="result-header"><div><span className="eyebrow">YOUR DRAFT</span><h2>{draft ? "A fresh first take" : "A little room for an idea"}</h2></div>{draft && <div className="draft-badges"><span className="soft-pill">{draft.platform}</span><span className={`generation-pill ${generationMode ?? "ai"}`}>{generationMode === "device" ? "DEVICE AI" : generationMode === "local" ? "LOCAL DRAFT" : "AI DRAFT"}</span></div>}</div>
         {!draft ? <EmptyState title="Your next good post starts here" detail="Choose your settings, add a bit of context, and let’s see what we find." /> : <>
           {draft.variations && draft.variations.length > 1 && <div className="variation-tabs">{draft.variations.map((variation) => <button key={variation.id} className={selectedVariation === variation.id ? "selected" : ""} onClick={() => useVariation(variation)} type="button">{variation.tone}</button>)}</div>}
           <textarea className="draft-editor" aria-label="Edit generated social post" value={draft.text} onChange={(e) => changeDraftText(e.target.value)} />
@@ -480,12 +494,14 @@ export function BrandsPage() {
 
 export function CalendarPage() {
   const [posts, setPosts] = useState<CalendarPost[]>([]);
+  const [publishing,setPublishing]=useState<CalendarPost|null>(null);
+  const initial=useLocation().state?.draft;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [editing, setEditing] = useState<CalendarPost | null>(null);
   const [editForm, setEditForm] = useState({ title: "", text: "", scheduledAt: "" });
-  const [form, setForm] = useState({ title: "", text: "", platform: "Instagram", scheduledAt: localDateTime(new Date(Date.now() + 86400000)), status: "SCHEDULED" });
+  const [form, setForm] = useState({ title: String(initial?.title??""), text: String(initial?.text??""), platform: String(initial?.platform??"Instagram"), scheduledAt: localDateTime(new Date(Date.now() + 86400000)), status: "SCHEDULED" });
   const [month, setMonth] = useState(() => new Date());
   const reload = async () => {
     try {
@@ -497,7 +513,7 @@ export function CalendarPage() {
   useEffect(() => { void reload(); }, [month]);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
-    try { await api.post("/calendar", { ...form, scheduledAt: new Date(form.scheduledAt).toISOString() }); setMessage("Added to your calendar."); setForm((current) => ({ ...current, title: "", text: "" })); await reload(); }
+    try { await api.post("/calendar", { ...form, scheduledAt: new Date(form.scheduledAt).toISOString() }); setMonth(new Date(form.scheduledAt)); setMessage("Added to the calendar. Choose Auto-publish below to send it to Buffer."); setForm((current) => ({ ...current, title: "", text: "" })); }
     catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
   };
@@ -527,10 +543,13 @@ export function CalendarPage() {
     });
   }, [month, posts]);
   return <>
-    <PageHeading eyebrow="A GENTLE PLAN FOR WHAT'S NEXT" title="Content calendar" description="Make a little space for the posts you want to share." />
+    <PageHeading eyebrow="A GENTLE PLAN FOR WHAT'S NEXT" title="Content calendar" description="Save a plan, then choose Auto-publish on a post to schedule it through Buffer. Times use your device’s time zone." />
+    {publishing&&<Publisher post={publishing} close={()=>{setPublishing(null);void reload()}} done={msg=>{setPublishing(null);setMessage(msg);setError("");void reload()}}/>}
     {error && <Notice message={error} />}{message && <Notice message={message} kind="success" />}
-    <div className="calendar-layout"><section className="panel calendar-panel"><div className="calendar-month"><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} aria-label="Previous month"><ChevronLeft size={19} /></button><h2>{month.toLocaleString("en", { month: "long", year: "numeric" })}</h2><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} aria-label="Next month"><ChevronRight size={19} /></button></div><div className="calendar-grid">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span className="calendar-weekday" key={day}>{day}</span>)}{calendarCells.map(({ date, inMonth, posts: dayPosts }) => <div className={`calendar-cell ${!inMonth ? "outside" : ""} ${date.toDateString() === new Date().toDateString() ? "today" : ""}`} key={date.toISOString()}><span>{date.getDate()}</span>{dayPosts.slice(0, 2).map((post) => <button className={`calendar-event ${post.status.toLowerCase()}`} key={post.id} title={post.title} onClick={() => void updatePost(post, { status: post.status === "PUBLISHED" ? "SCHEDULED" : "PUBLISHED" })}>{post.title}</button>)}{dayPosts.length > 2 && <small>+{dayPosts.length - 2} more</small>}</div>)}</div><div className="calendar-legend"><span><i className="event-dot scheduled" /> Scheduled</span><span><i className="event-dot published" /> Published</span><small>Click an event to toggle its published status.</small></div></section><form className="panel calendar-form" onSubmit={(event) => void submit(event)}><span className="eyebrow">ADD TO THE PLAN</span><h2>Make a date.</h2><Field label="Post title"><input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="A little title for your post" /></Field><Field label="Your post"><textarea required rows={5} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} placeholder="Write your post or paste a saved draft…" /></Field><Field label="Platform"><select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>{platforms.map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Date and time"><input type="datetime-local" required value={form.scheduledAt} onChange={(e) => setForm({ ...form, scheduledAt: e.target.value })} /></Field><Button disabled={busy} className="button-full"><CalendarDays size={16} />{busy ? "Adding…" : "Add to calendar"}</Button></form></div>
-    <section className="panel upcoming-panel"><div className="panel-heading"><div><span className="eyebrow">ON THE HORIZON</span><h2>Posts this month</h2></div></div>{posts.length ? <div className="upcoming-list">{posts.map((post) => <article className="upcoming-row" key={post.id}><div className="upcoming-date"><strong>{new Date(post.scheduledAt).getDate()}</strong><span>{new Date(post.scheduledAt).toLocaleString("en", { month: "short" })}</span></div><div className="upcoming-main"><strong>{post.title}</strong><p>{post.text}</p></div><span className={`status-pill ${post.status.toLowerCase()}`}>{post.status.toLowerCase()}</span><input className="calendar-date-edit" aria-label={`Reschedule ${post.title}`} type="datetime-local" defaultValue={localDateTime(new Date(post.scheduledAt))} onBlur={(event) => { if (event.currentTarget.value && new Date(event.currentTarget.value).getTime() !== new Date(post.scheduledAt).getTime()) void updatePost(post, { scheduledAt: new Date(event.currentTarget.value).toISOString() }); }} /><select aria-label="Update status" value={post.status} onChange={(e) => void updatePost(post, { status: e.target.value })}><option value="DRAFT">Draft</option><option value="SCHEDULED">Scheduled</option><option value="PUBLISHED">Published</option></select><button className="icon-button" onClick={() => beginEdit(post)} aria-label="Edit calendar post"><Pencil size={15} /></button><button className="icon-button delete-action" onClick={() => void remove(post)} aria-label="Delete calendar post"><Trash2 size={16} /></button></article>)}</div> : <EmptyState title="A little room on the calendar" detail="Add your first post above, or schedule one from the generator." action={<Link to="/app/generate" className="button secondary">Create a post <ArrowRight size={14} /></Link>} />}</section>
+    <div className="calendar-layout"><section className="panel calendar-panel"><div className="calendar-month"><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} aria-label="Previous month"><ChevronLeft size={19} /></button><h2>{month.toLocaleString("en", { month: "long", year: "numeric" })}</h2><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} aria-label="Next month"><ChevronRight size={19} /></button></div><div className="calendar-grid">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span className="calendar-weekday" key={day}>{day}</span>)}{calendarCells.map(({ date, inMonth, posts: dayPosts }) => <div className={`calendar-cell ${!inMonth ? "outside" : ""} ${date.toDateString() === new Date().toDateString() ? "today" : ""}`} key={date.toISOString()}><span>{date.getDate()}</span>{dayPosts.slice(0, 2).map((post) => <button className={`calendar-event ${post.status.toLowerCase()}`} key={post.id} title={post.title} disabled={!!post.delivery} onClick={() => void updatePost(post, { status: post.status === "PUBLISHED" ? "SCHEDULED" : "PUBLISHED" })}>{post.title}</button>)}{dayPosts.length > 2 && <small>+{dayPosts.length - 2} more</small>}</div>)}</div><div className="calendar-legend"><span><i className="event-dot scheduled" /> Scheduled</span><span><i className="event-dot published" /> Published</span><small>Only manual entries can be marked published here.</small></div></section><form className="panel calendar-form" onSubmit={(event) => void submit(event)}><span className="eyebrow">ADD TO THE PLAN</span><h2>Make a date.</h2><Field label="Post title"><input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="A little title for your post" /></Field><Field label="Your post"><textarea required rows={5} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} placeholder="Write your post or paste a saved draft…" /></Field><Field label="Platform"><select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>{platforms.map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Date and time"><input type="datetime-local" required value={form.scheduledAt} onChange={(e) => setForm({ ...form, scheduledAt: e.target.value })} /></Field><Button disabled={busy} className="button-full"><CalendarDays size={16} />{busy ? "Adding…" : "Add to calendar"}</Button></form></div>
+    <section className="panel upcoming-panel"><div className="panel-heading"><div><span className="eyebrow">ON THE HORIZON</span><h2>Posts this month</h2></div></div>{posts.length ? <div className="upcoming-list">{posts.map((post) => <article className="upcoming-row" key={post.id}><div className="upcoming-date"><strong>{new Date(post.scheduledAt).getDate()}</strong><span>{new Date(post.scheduledAt).toLocaleString("en", { month: "short" })}</span></div><div className="upcoming-main"><strong>{post.platform} · {post.title}</strong><p>{post.text}</p></div><span className={`status-pill ${post.status.toLowerCase()}`}>{post.status.toLowerCase()}</span>{post.delivery?<div className="delivery">Buffer · {post.destination} · {post.delivery==="CHECK_BUFFER"?"Check queue before retrying":post.delivery} <a href="https://publish.buffer.com/" target="_blank" rel="noreferrer">Manage in Buffer</a>{post.bufferId&&<button onClick={()=>setPublishing(post)}>Refresh status</button>}</div>:<>
+    <input className="calendar-date-edit" aria-label={`Reschedule ${post.title}`} type="datetime-local" defaultValue={localDateTime(new Date(post.scheduledAt))} onBlur={(event) => { if (event.currentTarget.value && new Date(event.currentTarget.value).getTime() !== new Date(post.scheduledAt).getTime()) void updatePost(post, { scheduledAt: new Date(event.currentTarget.value).toISOString() }); }} /><select aria-label="Update status" value={post.status} onChange={(e) => void updatePost(post, { status: e.target.value })}><option value="DRAFT">Draft</option><option value="SCHEDULED">Scheduled</option><option value="PUBLISHED">Published</option></select><button className="icon-button" onClick={() => beginEdit(post)} aria-label="Edit calendar post"><Pencil size={15} /></button><button className="icon-button delete-action" onClick={() => void remove(post)} aria-label="Delete calendar post"><Trash2 size={16} /></button>
+    {post.status==="SCHEDULED"&&<Button onClick={()=>setPublishing(post)}>Auto-publish</Button>}</>}</article>)}</div> : <EmptyState title="A little room on the calendar" detail="Add your first post above, or schedule one from the generator." action={<Link to="/app/generate" className="button secondary">Create a post <ArrowRight size={14} /></Link>} />}</section>
     {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><div className="modal-card"><div className="modal-heading"><div><span className="eyebrow">EDIT SCHEDULED POST</span><h2>Adjust the plan.</h2></div><button className="icon-button" onClick={() => setEditing(null)} aria-label="Close edit dialog"><X size={18} /></button></div><div className="form-stack"><Field label="Post title"><input value={editForm.title} onChange={(event) => setEditForm({ ...editForm, title: event.target.value })} /></Field><Field label="Post text"><textarea rows={8} value={editForm.text} onChange={(event) => setEditForm({ ...editForm, text: event.target.value })} /></Field><Field label="Date and time"><input type="datetime-local" value={editForm.scheduledAt} onChange={(event) => setEditForm({ ...editForm, scheduledAt: event.target.value })} /></Field></div><div className="modal-actions"><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button><Button onClick={() => void saveCalendarEdit()}><Save size={15} /> Save changes</Button></div></div></div>}
   </>;
 }

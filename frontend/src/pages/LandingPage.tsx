@@ -36,7 +36,7 @@ const steps = [
   ],
   [
     "Plan your week",
-    "Add your post to the calendar, choose a time and mark it published once you’ve shared it.",
+    "Choose a time in the calendar. Send the post to Buffer for automatic publishing or share it yourself.",
     "Friday · 5:30 PM · Instagram",
   ],
 ];
@@ -47,11 +47,11 @@ const questions = [
   ],
   [
     "Do I need an AI key?",
-    "You can draft from a template and edit, save and plan posts without a key. For AI writing, connect an OpenAI-compatible provider in Settings. Your provider may charge for usage.",
+    "No. Select Free device AI in the generator to write in your browser. The first download is about 160 MB. Optional cloud providers may charge for usage.",
   ],
   [
     "Does PostPilot publish for me?",
-    "The calendar helps you plan your posts. Copy the finished text to your social platform to publish it, then update the status in PostPilot.",
+    "Yes. Choose Auto-publish on a calendar post, select a connected Buffer channel and confirm the time. You can also keep entries manual. Instagram and TikTok require media.",
   ],
 ];
 function Preview() {
@@ -215,7 +215,7 @@ export function LandingPage() {
                 [
                   PenLine,
                   "Writing studio",
-                  "Choose a platform, audience and tone. Connect an AI provider to rewrite or expand your copy.",
+                  "Choose a platform, audience and tone. Try free on-device AI for your first draft.",
                 ],
                 [
                   Layers,

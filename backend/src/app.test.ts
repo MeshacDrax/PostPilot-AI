@@ -7,6 +7,7 @@ import { encryptAiApiKey } from "./services/aiCredentials";
 const { prisma } = vi.hoisted(() => ({
   prisma: {
     user: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
+    calendarPost: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     brand: { findMany: vi.fn() },
     content: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     subscription: { findUnique: vi.fn() },
@@ -328,4 +329,59 @@ describe("service readiness", () => {
     expect(response.text).not.toContain("private detail");
     await request(app).get("/api/health").expect(200);
   });
+});
+
+describe("opt-in Buffer scheduling",()=>{
+ const post={id:"entry",text:"A test caption",updatedAt:new Date(),scheduledAt:new Date(Date.now()+3600000),status:"SCHEDULED",platform:"LinkedIn"};
+ const input={key:"simulated-key",channelId:"channel",updatedAt:post.updatedAt.toISOString(),confirm:true};
+ const channel={id:"channel",name:"test",service:"linkedin",type:"page",isLocked:false,isDisconnected:false,isQueuePaused:false};
+ const send=(overrides={})=>request(app).post("/api/publishing/entry/queue").set("Cookie",sessionCookie()).send({...input,...overrides});
+ const response=(data:unknown)=>Response.json({data});
+ const upstream=vi.fn();
+ beforeEach(()=>{
+   vi.stubGlobal("fetch",upstream);
+   prisma.calendarPost.findFirst.mockResolvedValue(post);
+   prisma.calendarPost.updateMany.mockResolvedValue({count:1});
+   upstream.mockResolvedValueOnce(response({channel}));
+ });
+ afterEach(()=>vi.unstubAllGlobals());
+ it("requires explicit confirmation and an owned, current post",async()=>{
+   await send({confirm:false}).expect(400);
+   await send({updatedAt:new Date(0).toISOString()}).expect(409);
+   prisma.calendarPost.findFirst.mockResolvedValue(null);
+   await send().expect(404);
+   expect(prisma.calendarPost.findFirst).toHaveBeenCalledWith({where:{id:"entry",userId:"user-1"}});
+   expect(upstream).not.toHaveBeenCalled();
+ });
+ it("requires future dates and Instagram media",async()=>{
+   prisma.calendarPost.findFirst.mockResolvedValueOnce({...post,scheduledAt:new Date(0)});
+   await send().expect(400);
+   prisma.calendarPost.findFirst.mockResolvedValueOnce({...post,platform:"Instagram"});
+   await send().expect(400);
+   expect(upstream).not.toHaveBeenCalled();
+ });
+ it("sends reviewed content and UTC time after acquiring an exclusive claim",async()=>{
+   upstream.mockResolvedValueOnce(response({createPost:{post:{id:"remote",status:"scheduled"}}}));
+   await send().expect(200);
+   expect(JSON.parse(upstream.mock.calls[1][1].body).variables.input).toMatchObject({text:post.text,mode:"customScheduled",schedulingType:"automatic",dueAt:post.scheduledAt.toISOString()});
+   expect(prisma.calendarPost.updateMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({delivery:null,updatedAt:post.updatedAt})}));
+   expect(prisma.calendarPost.update).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({delivery:"scheduled",bufferId:"remote"})}));
+   expect(JSON.stringify(prisma.calendarPost.update.mock.calls)).not.toContain(input.key);
+ });
+ it("blocks a concurrent queue request",async()=>{
+   prisma.calendarPost.updateMany.mockResolvedValueOnce({count:0});
+   await send().expect(409);
+   expect(upstream).toHaveBeenCalledTimes(1);
+ });
+ it("never retries or clears a claim when the result is unknown",async()=>{
+   upstream.mockRejectedValueOnce(new Error("timeout"));
+   await send().expect(502);
+   expect(prisma.calendarPost.updateMany).toHaveBeenCalledTimes(1);
+   expect(upstream).toHaveBeenCalledTimes(2);
+ });
+ it("releases the claim on an explicit rejection",async()=>{
+   upstream.mockResolvedValueOnce(response({createPost:{message:"invalid"}}));
+   await send().expect(400);
+   expect(prisma.calendarPost.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({data:{delivery:null,destination:null}}));
+ });
 });

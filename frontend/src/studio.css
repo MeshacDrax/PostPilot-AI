@@ -1052,3 +1052,26 @@
     padding: 22px 0;
   }
 }
+
+.device-option,.review-copy{
+ background:#f2f4ff;border:1px solid #d8defc;color:#384470;border-radius:12px;padding:15px;line-height:1.55;font-size:14px;
+}
+.device-option label{font-weight:700;display:flex;align-items:center;gap:9px;color:var(--ink)}
+.device-option input,.publisher input[type=checkbox]{accent-color:var(--green);width:17px;height:17px}
+.device-option p{margin-top:6px}
+.device-option button,.delivery button,.delivery a,.publisher a{color:#313aba;text-decoration:underline;font-weight:600}
+.modal-card.publisher{display:grid;gap:16px;max-height:90dvh;overflow:auto;overscroll-behavior:contain;line-height:1.45;font-size:14px;overflow-wrap:anywhere}
+.publisher h2{font-size:22px;font-weight:700}
+.publisher .review-copy{max-height:24vh;overflow:auto;white-space:pre-wrap}
+.publisher .field input,.publisher .field select,.calendar-form .field input,.calendar-form .field textarea,.calendar-form .field select{font-size:16px;min-width:0;max-width:100%}
+.publisher .field-label,.calendar-form .field-label{font-size:13px}
+.publisher .modal-actions,.upcoming-row,.delivery{flex-wrap:wrap}
+.delivery{display:flex;align-items:center;gap:12px;color:#374269;font-size:14px}
+.upcoming-row .upcoming-main{min-width:min(220px,100%);overflow-wrap:anywhere}
+.upcoming-row .upcoming-main strong{font-size:14px}
+.upcoming-row .upcoming-main p,.upcoming-row select,.upcoming-row .calendar-date-edit{font-size:13px;color:var(--muted)}
+.upcoming-row .calendar-date-edit{width:198px;max-width:100%}
+.upcoming-row select{margin:0}
+.upcoming-row .icon-button{min-width:36px}
+.calendar-form,.calendar-form .field,.calendar-panel,.calendar-layout>*{min-width:0}
+@media(max-width:650px){.publisher{padding:15px}.upcoming-row .upcoming-main{min-width:calc(100% - 54px)}.calendar-layout{display:flex;flex-direction:column}.calendar-layout .calendar-form{order:-1}.publisher .modal-actions button{padding:0 9px}}

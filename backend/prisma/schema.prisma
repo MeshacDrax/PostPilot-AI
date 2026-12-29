@@ -154,6 +154,9 @@ model Template {
 }
 
 model CalendarPost {
+  delivery String?
+  bufferId String?
+  destination String?
   id        String        @id @default(cuid())
   userId    String
   contentId String?

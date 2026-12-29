@@ -13,6 +13,7 @@ export type Content = {
 };
 export type Template = { id: string; name: string; category: string; description: string; prompt: string; isPremium: boolean };
 export type CalendarPost = {
+  delivery?:string; bufferId?:string; destination?:string; updatedAt:string;
   id: string; title: string; text: string; platform: string; scheduledAt: string;
   status: "DRAFT" | "SCHEDULED" | "PUBLISHED";
 };

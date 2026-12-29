@@ -12,6 +12,7 @@ import aiRoutes from "./routes/ai";
 import authRoutes from "./routes/auth";
 import contentRoutes from "./routes/content";
 import workspaceRoutes from "./routes/workspace";
+import publishingRoutes from "./routes/publishing";
 import { errorHandler } from "./utils/http";
 
 const app = express();
@@ -42,12 +43,20 @@ if (process.env.VERCEL && !process.env.DATABASE_URL) {
 app.get("/api/ready", readinessController);
 app.use("/api/auth", authRoutes);
 app.use("/api/ai", requireAuth, aiRoutes);
+app.use("/api/publishing", requireAuth, publishingRoutes);
 app.use("/api", requireAuth, workspaceRoutes);
 app.use("/api/content", requireAuth, contentRoutes);
 if (process.env.SERVE_FRONTEND === "true") {
   const root = path.resolve(process.cwd(), "../frontend/dist");
   const index = path.join(root, "index.html");
   if (!existsSync(index)) throw new Error("Build the frontend before starting with SERVE_FRONTEND=true.");
+  // Keep the page policy strict. Only the inference worker loads model weights and WASM.
+  app.use(/^\/assets\/writer\.worker-[\w-]+\.js$/, helmet.contentSecurityPolicy({
+    directives:{
+      scriptSrc:["'self'", "'wasm-unsafe-eval'", "https://cdn.jsdelivr.net"],
+      connectSrc:["'self'", "https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co", "https://cdn.jsdelivr.net"],
+    },
+  }));
   app.use(express.static(root));
   app.get(["/", "/login", "/register", "/forgot-password", "/app", "/app/*"], (_req, res) => {
     res.sendFile(index);

@@ -13,7 +13,7 @@ PostPilot AI is a TypeScript SaaS MVP for generating, editing, saving, and plann
 - Brand profiles, database-seeded templates, basic analytics, and subscription/usage views.
 - Responsive landing page and authenticated workspace.
 
-Paid checkout, team/client workspaces, and direct social publishing are not enabled in this MVP. The API reports billing as disabled; the Free plan works without payment. Business/agency analytics are currently the same basic application analytics available to the other plans.
+Paid checkout and team/client workspaces are not enabled in this MVP. The API reports billing as disabled; the Free plan works without payment. Business/agency analytics are currently the same basic application analytics available to the other plans.
 
 ## Requirements
 
@@ -165,3 +165,9 @@ docs/                     API and architecture documentation
 ```
 
 The landing page sample uses a [Manarola photograph from Unsplash](https://images.unsplash.com/photo-1516483638261-f4dbaf036963) served locally as WebP. DM Sans and DM Serif Display are bundled through Fontsource.
+
+### Free device AI and automatic publishing
+
+In Generate Content, select **Free device AI** to download SmolLM2-135M-Instruct (~160 MB plus runtime) on first use. Inference runs in your browser. Generated drafts are saved to your account and count toward plan limits. Review the wording before posting.
+
+Connect a channel in Buffer and create a personal key under Settings → API with organization, channel and post read access and post write access. In Calendar, save a future post, select **Auto-publish**, enter the key, choose the channel and confirm. PostPilot uses the key for the request without saving it. Buffer handles delivery even when PostPilot is closed. Editing or cancelling a submitted post happens in Buffer. Use **Refresh status** to check delivery. If confirmation is lost, check Buffer before resubmitting to prevent duplicates. Existing calendar entries stay manual until explicitly submitted.

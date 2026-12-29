@@ -164,7 +164,6 @@ router.post(
 router.get(
   "/calendar",
   asyncHandler(async (req, res) => {
-    await ensurePlan(req.user!.id, [Plan.CREATOR, Plan.BUSINESS, Plan.AGENCY], "Content calendar");
     const { from, to } = z.object({
       from: z.string().datetime().optional(),
       to: z.string().datetime().optional(),
@@ -172,7 +171,7 @@ router.get(
     const posts = await prisma.calendarPost.findMany({
       where: {
         userId: req.user!.id,
-        ...(from || to ? { scheduledAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}),
+        ...(from || to ? { scheduledAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lt: new Date(to) } : {}) } } : {}),
       },
       orderBy: { scheduledAt: "asc" },
     });
@@ -183,7 +182,6 @@ router.get(
 router.post(
   "/calendar",
   asyncHandler(async (req, res) => {
-    await ensurePlan(req.user!.id, [Plan.CREATOR, Plan.BUSINESS, Plan.AGENCY], "Content calendar");
     const input = z.object({
       title: z.string().trim().min(1).max(200),
       text: z.string().trim().min(1).max(8000),
@@ -206,7 +204,6 @@ router.post(
 router.put(
   "/calendar/:id",
   asyncHandler(async (req, res) => {
-    await ensurePlan(req.user!.id, [Plan.CREATOR, Plan.BUSINESS, Plan.AGENCY], "Content calendar");
     const input = z.object({
       title: z.string().trim().min(1).max(200).optional(),
       text: z.string().trim().min(1).max(8000).optional(),
@@ -216,10 +213,12 @@ router.put(
     }).parse(req.body);
     const existing = await prisma.calendarPost.findFirst({ where: { id: req.params.id, userId: req.user!.id } });
     if (!existing) throw new ApiError(404, "Calendar post not found.");
-    const post = await prisma.calendarPost.update({
-      where: { id: existing.id },
+    const changed = await prisma.calendarPost.updateMany({
+      where: {id:existing.id,userId:req.user!.id,delivery:null},
       data: { ...input, ...(input.scheduledAt ? { scheduledAt: new Date(input.scheduledAt) } : {}) },
     });
+    if(!changed.count) throw new ApiError(409,"Manage queued posts in Buffer.");
+    const post = await prisma.calendarPost.findUnique({where:{id:existing.id}});
     res.json({ success: true, post });
   }),
 );
@@ -227,8 +226,7 @@ router.put(
 router.delete(
   "/calendar/:id",
   asyncHandler(async (req, res) => {
-    await ensurePlan(req.user!.id, [Plan.CREATOR, Plan.BUSINESS, Plan.AGENCY], "Content calendar");
-    const result = await prisma.calendarPost.deleteMany({ where: { id: req.params.id, userId: req.user!.id } });
+    const result = await prisma.calendarPost.deleteMany({ where: { delivery:null, id: req.params.id, userId: req.user!.id } });
     if (!result.count) throw new ApiError(404, "Calendar post not found.");
     res.json({ success: true, message: "Calendar post deleted." });
   }),
