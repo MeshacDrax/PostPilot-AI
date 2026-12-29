@@ -163,3 +163,5 @@ backend/                  Express + TypeScript API
 database/                 Database setup notes
 docs/                     API and architecture documentation
 ```
+
+The landing page sample uses a [Manarola photograph from Unsplash](https://images.unsplash.com/photo-1516483638261-f4dbaf036963) served locally as WebP. DM Sans and DM Serif Display are bundled through Fontsource.

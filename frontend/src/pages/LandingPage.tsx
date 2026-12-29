@@ -1,62 +1,303 @@
-import { ArrowDown, ArrowRight, Check, Command, Menu, Play, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  Bookmark,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  CirclePlay,
+  Ellipsis,
+  Facebook,
+  Heart,
+  Instagram,
+  Layers,
+  Linkedin,
+  Menu,
+  MessageCircle,
+  Music2,
+  PenLine,
+  Send,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
+import { Wordmark } from "../components/Wordmark";
 
-const features = [
-  { number: "01", title: "Your voice, everywhere", text: "Create on-brand captions for Instagram, LinkedIn, Facebook, TikTok, and X in one calm workspace.", icon: "✳" },
-  { number: "02", title: "A little help, a lot of momentum", text: "Turn a rough idea into polished copy, fresh angles, and platform-ready hashtags.", icon: "↗" },
-  { number: "03", title: "Never lose a good idea", text: "Save the good ones, plan what's next, and keep your content calendar moving.", icon: "◷" },
+const steps = [
+  [
+    "Start with a brief",
+    "Describe the post, who it’s for and the tone you want. Pick a template or start from scratch.",
+    "A weekend guide to Manarola for first-time visitors. Keep it relaxed, with one tip for catching the sunset.",
+  ],
+  [
+    "Make it yours",
+    "Edit the draft, check its length and save the version that sounds like you.",
+    "A little secret from Manarola: take the path above the harbour before sunset. The whole village turns gold. Who would you bring?",
+  ],
+  [
+    "Plan your week",
+    "Add your post to the calendar, choose a time and mark it published once you’ve shared it.",
+    "Friday · 5:30 PM · Instagram",
+  ],
 ];
-const plans = [
-  { title: "Free", price: "Free", detail: "A lovely place to start.", features: ["5 AI generations / month", "10 saved posts", "Basic templates", "1 brand profile"] },
-  { title: "Creator", price: "Coming soon", detail: "For people who post with purpose.", features: ["100 AI generations / month", "Unlimited saved posts", "All templates", "Brand kit + calendar"], featured: true },
-  { title: "Business", price: "Coming soon", detail: "Your whole brand, in sync.", features: ["500 AI generations / month", "Multiple brand profiles", "Advanced AI tools", "Analytics + team-ready"] },
-  { title: "Agency", price: "Let's talk", detail: "For teams looking after many brands.", features: ["Large fair-use allowance", "Multiple client brands", "Team-ready workspaces", "Advanced analytics"] },
+const questions = [
+  [
+    "Can I start for free?",
+    "Yes. The free plan includes five generations per month, ten saved posts, one brand profile and basic templates. No payment details are required.",
+  ],
+  [
+    "Do I need an AI key?",
+    "You can draft from a template and edit, save and plan posts without a key. For AI writing, connect an OpenAI-compatible provider in Settings. Your provider may charge for usage.",
+  ],
+  [
+    "Does PostPilot publish for me?",
+    "The calendar helps you plan your posts. Copy the finished text to your social platform to publish it, then update the status in PostPilot.",
+  ],
 ];
-
+function Preview() {
+  return (
+    <div className="sample" aria-label="Example Instagram post">
+      <div className="halo" />
+      <svg
+        className="flight"
+        viewBox="0 0 530 465"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M4 297C-5 169 120 176 65 104S9 185 121 84Q175 34 231 56 M380 397C509 445 566 318 475 349S516 428 528 256"
+          stroke="#818fed"
+          strokeWidth="2"
+          strokeDasharray="6 7"
+        />
+        <path
+          d="M110 42l-9-24m28 19 2-27M94 57 72 43"
+          stroke="#4d57de"
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+      </svg>
+      <div className="polaroid">
+        <div>
+          <img alt="" src="/manarola.webp" />
+          Roam Studio
+          <Check size={14} />
+          <Ellipsis size={20} />
+        </div>
+        <img
+          className="coast"
+          src="/manarola.webp"
+          alt="Colorful houses on the cliffs of Manarola, Italy"
+        />
+        <div>
+          <Heart fill="#f46b65" color="#f46b65" />
+          <MessageCircle />
+          <Send />
+          <Bookmark />
+        </div>
+      </div>
+      <div className="slot">
+        <CalendarDays />
+        <div>
+          <strong>Scheduled</strong>
+          <span>Friday, 5:30 PM</span>
+        </div>
+        <Check size={18} />
+      </div>
+      <div className="caption">
+        <strong>
+          <Sparkles size={17} /> Post caption
+        </strong>
+        <p>Slow mornings, salty air and a little Italian sunshine. ☀️</p>
+        <span>#CinqueTerre &nbsp; #Italy</span>
+      </div>
+    </div>
+  );
+}
 export function LandingPage() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  return <div className="landing">
-    <header className="landing-nav">
-      <Link to="/" className="brand-lockup"><span className="brand-symbol"><Command size={18} /></span>postpilot<span className="brand-ai">.ai</span></Link>
-      <nav><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a></nav>
-      <div className="landing-actions"><Link className="nav-login" to="/login">Log in</Link><Link className="button primary" to="/register">Try it free <ArrowRight size={16} /></Link></div>
-      <button className="landing-menu" aria-label={mobileMenuOpen ? "Close menu" : "Open menu"} onClick={() => setMobileMenuOpen((open) => !open)}><Menu size={20} /></button>
-      {mobileMenuOpen && <nav className="landing-mobile-menu"><a href="#features" onClick={() => setMobileMenuOpen(false)}>Features</a><a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a><a href="#pricing" onClick={() => setMobileMenuOpen(false)}>Pricing</a><a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a><Link to="/login" onClick={() => setMobileMenuOpen(false)}>Log in</Link><Link to="/register" onClick={() => setMobileMenuOpen(false)}>Try it free <ArrowRight size={14} /></Link></nav>}
-    </header>
-    <main>
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="hero-kicker"><span /> THE LITTLE TOOL WITH BIG IDEAS</div>
-          <h1>Good things<br />to <em>say.</em><br /><span>Every day.</span></h1>
-          <p className="hero-description">Social content that sounds like you, looks like you, and actually gets out the door. Meet your new creative co-pilot.</p>
-          <div className="hero-buttons"><Link to="/register" className="button primary button-large">Make something good <ArrowRight size={17} /></Link><a className="watch-link" href="#how-it-works"><span><Play size={14} fill="currentColor" /></span> See how it works</a></div>
-          <div className="hero-note"><div className="avatar-stack"><i>A</i><i>M</i><i>J</i></div><span>Made for the people behind the posts</span></div>
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  return (
+    <div
+      className="marketing"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpen(false);
+      }}
+    >
+      <header className="pp-wrap">
+        <Link to="/" aria-label="PostPilot AI home">
+          <Wordmark />
+        </Link>
+        <nav
+          id="site-links"
+          className={open ? "expanded" : ""}
+          onClick={() => setOpen(false)}
+        >
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How it works</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <div>
+          <Link to="/login">Log in</Link>
+          <Link className="pp-btn" to="/register">
+            Get started <ArrowRight size={16} />
+          </Link>
+          <button
+            aria-controls="site-links"
+            aria-expanded={open}
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <X /> : <Menu />}
+          </button>
         </div>
-        <div className="hero-visual">
-          <div className="orbit orbit-one" /><div className="orbit orbit-two" />
-          <div className="decor-leaf">✳</div>
-          <div className="draft-card">
-            <div className="draft-top"><span className="draft-label"><Sparkles size={13} /> A FRESH DRAFT</span><span className="draft-dots">•••</span></div>
-            <div className="draft-platform"><span className="platform-dot instagram-dot">◎</span> Instagram <span className="draft-time">just now</span></div>
-            <div className="draft-body"><div className="draft-title">A slower morning.<br />A better cup. ☕</div><p>Some things are worth taking your time over. Our new seasonal roast is one of them — grown with care, roasted close to home, and ready for your favorite mug.</p><p>Come find your new morning ritual. We’ll save you a seat. 🌿</p><div className="hashtags">#slowmornings #coffeepeople #madeforhere</div></div>
-            <div className="draft-footer"><span>✦ &nbsp; On-brand, just like that</span><div><span>♡</span><span>↗</span></div></div>
+      </header>
+      <main>
+        <div className="sky">
+          <section className="pp-wrap pitch">
+            <div>
+              <div className="kicker">
+                <Sparkles size={16} /> Social media content studio
+              </div>
+              <h1>
+                One idea.
+                <br />A week of <em>posts.</em>
+              </h1>
+              <p>
+                Turn rough ideas into captions that sound like you. Write, edit
+                and plan your social content in one place.
+              </p>
+              <div className="join">
+                <Link to="/register" className="pp-btn">
+                  Start for free <ArrowRight size={18} />
+                </Link>
+                <a href="#how-it-works">
+                  <CirclePlay size={21} /> How it works
+                </a>
+              </div>
+              <small>
+                <Check size={15} /> No credit card required
+              </small>
+            </div>
+            <Preview />
+          </section>
+        </div>
+        <div className="networks">
+          <div className="pp-wrap">
+            <span>Write for</span>
+            <b>
+              <Instagram />
+              Instagram
+            </b>
+            <b>
+              <Linkedin />
+              LinkedIn
+            </b>
+            <b>
+              <Facebook />
+              Facebook
+            </b>
+            <b>
+              <Music2 />
+              TikTok
+            </b>
+            <b>𝕏</b>
           </div>
-          <div className="floating-note"><span>✦</span><div><strong>Sounds like you</strong><small>Your brand voice, remembered</small></div></div>
-          <div className="floating-number"><span>✧</span><strong>One idea.</strong><small>So many good directions.</small></div>
         </div>
-        <a className="scroll-cue" href="#features"><ArrowDown size={15} /> A little more</a>
-      </section>
-      <section className="social-proof"><span>MADE FOR THE PEOPLE WHO MAKE THINGS HAPPEN</span><div><strong>INDIE BRANDS</strong><strong>SMALL TEAMS</strong><strong>BIG IDEAS</strong><strong>GOOD BUSINESSES</strong></div></section>
-      <section className="section features-section" id="features">
-        <div className="section-heading"><span className="eyebrow">A CLEARER KIND OF CONTENT TOOL</span><h2>Less “what should I post?”<br /><em>More “that’s the one.”</em></h2><p>All the right tools to get from a spark to something worth sharing.</p></div>
-        <div className="feature-grid">{features.map((feature) => <article className="feature-card" key={feature.number}><div className="feature-card-top"><span>{feature.number}</span><b>{feature.icon}</b></div><h3>{feature.title}</h3><p>{feature.text}</p><a href="#how-it-works">Explore the details <ArrowRight size={14} /></a></article>)}</div>
-      </section>
-      <section className="workflow-section" id="how-it-works"><div className="workflow-text"><span className="eyebrow">GOOD WORK, WITHOUT THE BUSYWORK</span><h2>From “hmm…”<br />to <em>“here it is.”</em></h2><p>No complicated setup. No mysterious prompts. Just you, a little direction, and a post that feels ready to go.</p><Link to="/register" className="text-link">Give it a go <ArrowRight size={16} /></Link></div><div className="workflow-steps"><div className="workflow-step"><span>01</span><div><strong>Tell us the gist</strong><p>A product, an announcement, that half-formed idea in your notes.</p></div><b>↗</b></div><div className="workflow-step"><span>02</span><div><strong>Make it sound like you</strong><p>Pick your platform, tone, and the brand details that matter.</p></div><b>✳</b></div><div className="workflow-step"><span>03</span><div><strong>Find the words</strong><p>Get a thoughtful first draft, then edit, save, and share it on your terms.</p></div><b>↗</b></div></div></section>
-      <section className="section pricing-section" id="pricing"><div className="section-heading"><span className="eyebrow">ROOM TO GROW, YOUR WAY</span><h2>Start small.<br /><em>Make a little noise.</em></h2><p>Try the essentials free. Find your rhythm, then choose what fits.</p></div><div className="pricing-grid">{plans.map((plan) => <article key={plan.title} className={`pricing-card ${plan.featured ? "featured" : ""}`}>{plan.featured && <div className="plan-ribbon">A LITTLE MORE ROOM</div>}<div className="plan-top"><h3>{plan.title}</h3><p>{plan.detail}</p></div><div className="plan-price">{plan.price}</div><ul>{plan.features.map((item) => <li key={item}><Check size={16} />{item}</li>)}</ul><Link className={`button ${plan.featured ? "primary" : "secondary"} button-full`} to="/register">{plan.title === "Agency" ? "Get started" : `Start with ${plan.title}`}</Link><small>{plan.title === "Free" ? "No card needed to get started." : "Paid billing isn't active in this MVP."}</small></article>)}</div><p className="billing-note">Paid plan prices and checkout are not enabled in this MVP. Free plan limits are enforced by the API.</p></section>
-      <section className="faq-section" id="faq"><div className="section-heading"><span className="eyebrow">A FEW GOOD QUESTIONS</span><h2>The useful <em>details.</em></h2><p>Everything you need to know before your first draft.</p></div><div className="faq-list"><details><summary>Does PostPilot publish directly to social platforms?</summary><p>No. This MVP helps you create, edit, save, and plan posts. You choose when and where to publish.</p></details><details><summary>Can I make the drafts sound like my brand?</summary><p>Yes. Add your business details, audience, keywords, and voice to a Brand Kit profile. The backend includes it in AI requests when you select that profile.</p></details><details><summary>Do I need an AI provider key?</summary><p>Yes, for AI generation. Configure the provider key on the server; it is never sent to the browser. Other workspace features use your database-backed content.</p></details><details><summary>Are paid subscriptions available?</summary><p>Plan limits are enforced, but billing and checkout are not enabled yet. The Free plan is available for local and MVP use.</p></details></div></section>
-      <section className="closing-cta"><span className="eyebrow">YOUR NEXT POST IS CLOSER THAN YOU THINK</span><h2>A good idea deserves<br />a <em>good way out.</em></h2><Link to="/register" className="button primary button-large">Let’s make something <ArrowRight size={17} /></Link><div className="cta-spark cta-spark-one">✳</div><div className="cta-spark cta-spark-two">✧</div></section>
-    </main>
-    <footer className="landing-footer"><Link to="/" className="brand-lockup"><span className="brand-symbol"><Command size={18} /></span>postpilot<span className="brand-ai">.ai</span></Link><span>Thoughtful content, made easier.</span><div><a href="#features">Features</a><a href="#pricing">Pricing</a><Link to="/login">Sign in</Link></div><small>© 2026 PostPilot AI</small></footer>
-  </div>;
+        <section className="pp-wrap block-pp" id="features">
+          <h2>
+            From first thought to <em>final draft.</em>
+          </h2>
+          <div className="tools-pp">
+            {(
+              [
+                [
+                  PenLine,
+                  "Writing studio",
+                  "Choose a platform, audience and tone. Connect an AI provider to rewrite or expand your copy.",
+                ],
+                [
+                  Layers,
+                  "Content library",
+                  "Keep saved posts, favorite ideas and brand details together. Search by platform, date or format.",
+                ],
+                [
+                  CalendarDays,
+                  "Content calendar",
+                  "See your month at a glance. Pick dates for upcoming posts and keep track of what you’ve shared.",
+                ],
+              ] as const
+            ).map(([Icon, title, detail]) => (
+              <article key={title}>
+                <Icon />
+                <h3>{title}</h3>
+                <p>{detail}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="walk" id="how-it-works">
+          <div className="pp-wrap">
+            <div>
+              <h2>How it works</h2>
+              {steps.map(([title, detail], i) => (
+                <button
+                  key={title}
+                  aria-expanded={i === active}
+                  onClick={() => setActive(i)}
+                >
+                  <strong>
+                    0{i + 1} &nbsp; {title}
+                    <ChevronDown size={18} />
+                  </strong>
+                  {active === i && <span>{detail}</span>}
+                </button>
+              ))}
+            </div>
+            <article aria-live="polite">
+              <img src="/manarola.webp" alt="" />
+              <strong>
+                {["Post brief", "Edited caption", "On the calendar"][active]}
+              </strong>
+              <p>{steps[active][2]}</p>
+            </article>
+          </div>
+        </section>
+        <section className="pp-wrap answers" id="pricing">
+          <div>
+            <h2>
+              Start <em>free.</em>
+            </h2>
+            <p>
+              5 generations per month · 10 saved posts
+              <br />1 brand profile · Basic templates
+            </p>
+            <Link className="pp-btn" to="/register">
+              Create an account <ArrowRight size={17} />
+            </Link>
+          </div>
+          <div id="faq">
+            <h3>Frequently asked questions</h3>
+            {questions.map(([q, a]) => (
+              <details key={q}>
+                <summary>
+                  {q}
+                  <ChevronDown size={18} />
+                </summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      </main>
+      <footer className="pp-wrap">
+        <Link to="/">
+          <Wordmark />
+        </Link>
+        <small>© {new Date().getFullYear()} PostPilot AI</small>
+        <Link to="/login">Log in</Link>
+      </footer>
+    </div>
+  );
 }

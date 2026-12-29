@@ -1,10 +1,11 @@
+import { DashboardPage } from "./pages/Dashboard";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { AppLayout } from "./layouts/AppLayout";
 import { AuthPage, ForgotPasswordPage } from "./pages/AuthPages";
 import { LandingPage } from "./pages/LandingPage";
 import {
-  AnalyticsPage, BrandsPage, CalendarPage, DashboardPage, GeneratorPage,
+  AnalyticsPage, BrandsPage, CalendarPage, GeneratorPage,
   IdeasPage, LibraryPage, SubscriptionPage, TemplatesPage, HashtagsPage, SettingsPage,
 } from "./pages/WorkspacePages";
 

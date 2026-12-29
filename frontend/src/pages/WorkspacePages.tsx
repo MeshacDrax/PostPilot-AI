@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Copy, Heart,
   Pencil, Plus, RefreshCw, Save, Sparkles, Trash2, WandSparkles, X,
@@ -77,30 +77,6 @@ function StatCard({ label, value, note, icon, tint = "mint" }: { label: string; 
   return <article className="stat-card"><div className={`stat-icon ${tint}`}>{icon}</div><div className="stat-label">{label}</div><div className="stat-value">{value}</div><div className="stat-note">{note}</div></article>;
 }
 
-export function DashboardPage() {
-  const { user } = useAuth();
-  const { data, error, loading } = useLoad<Analytics>("/analytics", "analytics");
-  const [plan, setPlan] = useState("FREE");
-  useEffect(() => { void api.get("/subscription").then(({ data: result }) => setPlan(result.subscription.plan)).catch(() => undefined); }, []);
-  return <>
-    <PageHeading eyebrow="YOUR CREATIVE HOME BASE" title={`Good to see you, ${user?.name?.split(" ")[0] ?? "there"}.`} description="Here's how your content is coming along." action={<Link to="/app/generate" className="button primary"><Sparkles size={16} /> Generate content</Link>} />
-    {error && <Notice message={error} />}
-    {loading ? <Spinner label="Gathering your content stats…" /> : data && <>
-      <div className="stats-grid">
-        <StatCard label="Generated this month" value={data.generatedThisMonth} note="Fresh ideas in motion" icon="✳" />
-        <StatCard label="Saved posts" value={data.savedPosts} note="Ready when you are" icon="▤" tint="lavender" />
-        <StatCard label="Favorite posts" value={data.favoritePosts} note="Your very best bits" icon="♡" tint="peach" />
-        <StatCard label="Generations used" value={`${data.aiUsage} / ${plan === "FREE" ? "5" : plan === "CREATOR" ? "100" : plan === "BUSINESS" ? "500" : "∞"}`} note="This month" icon="✦" tint="yellow" />
-      </div>
-      <div className="dashboard-grid">
-        <section className="panel activity-panel"><div className="panel-heading"><div><span className="eyebrow">A STEADY RHYTHM</span><h2>Content activity</h2></div><span className="chart-period">Last 6 months</span></div><div className="bar-chart">{data.monthlyActivity.map((item) => <div className="bar-column" key={item.month}><div className="bar-track"><div className="bar-fill" style={{ height: `${Math.max(item.count * 13, item.count ? 18 : 5)}%` }} title={`${item.count} posts`} /></div><span>{item.month}</span></div>)}</div><div className="chart-foot"><span><i className="legend-dot" /> Posts created</span><strong>{data.monthlyActivity.reduce((sum, item) => sum + item.count, 0)} posts in 6 months</strong></div></section>
-        <section className="panel platform-panel"><div className="panel-heading"><div><span className="eyebrow">WHERE YOU SHOW UP</span><h2>Platforms</h2></div></div>{data.byPlatform.length ? <div className="platform-breakdown">{data.byPlatform.map((item, index) => <div className="platform-row" key={item.name}><span className={`platform-dot platform-${index}`}>{item.name.slice(0, 1)}</span><span>{item.name}</span><strong>{item.count}</strong></div>)}</div> : <div className="small-empty">Your platform mix will appear here as you create.</div>}<Link to="/app/analytics" className="inline-link">See all analytics <ArrowRight size={14} /></Link></section>
-      </div>
-      <section className="panel recent-panel"><div className="panel-heading"><div><span className="eyebrow">FRESH FROM YOUR STUDIO</span><h2>Recent content</h2></div><Link to="/app/content" className="inline-link">View library <ArrowRight size={14} /></Link></div>{data.recent.length ? <div className="recent-list">{data.recent.map((item) => <article className="recent-row" key={item.id}><span className="recent-platform">{item.platform.slice(0, 1)}</span><div className="recent-copy"><strong>{item.title || item.contentType}</strong><p>{item.text}</p></div><span className="soft-pill">{item.platform}</span><span className="recent-date">{new Date(item.createdAt).toLocaleDateString()}</span></article>)}</div> : <EmptyState title="Your first post is waiting" detail="Start with a thought, and we’ll help you find the words." action={<Link className="button primary" to="/app/generate">Create a post <ArrowRight size={15} /></Link>} />}</section>
-    </>}
-  </>;
-}
-
 type DraftResearch = {
   summary: string;
   searchDepth: "advanced";
@@ -110,12 +86,13 @@ type DraftResearch = {
 type Draft = Content & { variations?: Array<{ id: string; tone: string; text: string }>; research?: DraftResearch };
 export function GeneratorPage() {
   const [params] = useSearchParams();
+  const { state } = useLocation();
   const navigate = useNavigate();
   const [brands, setBrands] = useState<Brand[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [form, setForm] = useState({
     platform: "Instagram", contentType: "Promotional", tone: "Friendly", length: "Medium",
-    description: params.get("idea") ?? "", audience: "", location: "", price: "",
+    description: params.get("idea") ?? (typeof state?.brief === "string" ? state.brief : ""), audience: "", location: "", price: "",
     callToAction: "", website: "", contactInformation: "", keywords: "",
     campaignGoal: "Engagement", keyMessage: "", hookStyle: "Auto", emojiStyle: "Subtle",
     deepResearch: false,
@@ -335,6 +312,8 @@ function ContentCard({ item, onEdit, onDelete, onFavorite, onSave }: {
 }
 
 export function LibraryPage() {
+  const [params,setParams] = useSearchParams();
+  const editId = params.get("edit");
   const [items, setItems] = useState<Content[]>([]);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
@@ -342,7 +321,7 @@ export function LibraryPage() {
   const [search, setSearch] = useState("");
   const [platform, setPlatform] = useState("");
   const [contentType, setContentType] = useState("");
-  const [saved, setSaved] = useState("true");
+  const [saved, setSaved] = useState(editId || params.get("view")==="all" ? "" : "true");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [loading, setLoading] = useState(true);
@@ -377,6 +356,16 @@ export function LibraryPage() {
     try { await api.post(`/content/${item.id}/save`); await reload(); }
     catch (failure) { setError(errorText(failure)); }
   };
+  useEffect(() => {
+    if (!editId) return;
+    let active = true;
+    void api.get("/content/"+encodeURIComponent(editId)).then(({data})=>{
+      if (active) { setEditing(data.content); setDraftText(data.content.text); }
+    }).catch(e=>{if(active)setError(errorText(e));}).finally(()=>{
+      if(active)setParams({view:"all"},{replace:true});
+    });
+    return ()=>{active=false;};
+  },[editId]);
   const saveEdit = async () => {
     if (!editing) return;
     try { await api.put(`/content/${editing.id}`, { text: draftText }); setEditing(null); setMessage("Your edits are saved."); await reload(); }
@@ -400,7 +389,7 @@ export function LibraryPage() {
         <div className="pagination"><span>Page {page} of {Math.max(1, pages)}</span><div><button onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1} aria-label="Previous page"><ChevronLeft size={18} /></button><button onClick={() => setPage((value) => Math.min(pages, value + 1))} disabled={page >= pages} aria-label="Next page"><ChevronRight size={18} /></button></div></div>
       </> : <EmptyState title={saved === "true" ? "No saved posts yet" : "Nothing in this corner yet"} detail={search ? "Try a different search or loosen those filters." : "Your ideas will show up here when you save or generate a post."} action={<Link to="/app/generate" className="button primary">Create your first post <ArrowRight size={15} /></Link>} />}
     </section>
-    {editing && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setEditing(null); }}><div className="modal-card"><div className="modal-heading"><div><span className="eyebrow">EDIT YOUR POST</span><h2>Make it yours.</h2></div><button className="icon-button" onClick={() => setEditing(null)}><X size={18} /></button></div><textarea rows={10} value={draftText} onChange={(e) => setDraftText(e.target.value)} /><div className="modal-actions"><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button><Button onClick={() => void saveEdit()}><Save size={15} /> Save edits</Button></div></div></div>}
+    {editing && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setEditing(null); }}><div className="modal-card"><div className="modal-heading"><div><span className="eyebrow">EDIT YOUR POST</span><h2>Make it yours.</h2></div><button className="icon-button" aria-label="Close editor" onClick={() => setEditing(null)}><X size={18} /></button></div><textarea rows={10} value={draftText} onChange={(e) => setDraftText(e.target.value)} /><div className="modal-actions"><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button><Button onClick={() => void saveEdit()}><Save size={15} /> Save edits</Button></div></div></div>}
   </>;
 }
 
@@ -542,7 +531,7 @@ export function CalendarPage() {
     {error && <Notice message={error} />}{message && <Notice message={message} kind="success" />}
     <div className="calendar-layout"><section className="panel calendar-panel"><div className="calendar-month"><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} aria-label="Previous month"><ChevronLeft size={19} /></button><h2>{month.toLocaleString("en", { month: "long", year: "numeric" })}</h2><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} aria-label="Next month"><ChevronRight size={19} /></button></div><div className="calendar-grid">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span className="calendar-weekday" key={day}>{day}</span>)}{calendarCells.map(({ date, inMonth, posts: dayPosts }) => <div className={`calendar-cell ${!inMonth ? "outside" : ""} ${date.toDateString() === new Date().toDateString() ? "today" : ""}`} key={date.toISOString()}><span>{date.getDate()}</span>{dayPosts.slice(0, 2).map((post) => <button className={`calendar-event ${post.status.toLowerCase()}`} key={post.id} title={post.title} onClick={() => void updatePost(post, { status: post.status === "PUBLISHED" ? "SCHEDULED" : "PUBLISHED" })}>{post.title}</button>)}{dayPosts.length > 2 && <small>+{dayPosts.length - 2} more</small>}</div>)}</div><div className="calendar-legend"><span><i className="event-dot scheduled" /> Scheduled</span><span><i className="event-dot published" /> Published</span><small>Click an event to toggle its published status.</small></div></section><form className="panel calendar-form" onSubmit={(event) => void submit(event)}><span className="eyebrow">ADD TO THE PLAN</span><h2>Make a date.</h2><Field label="Post title"><input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="A little title for your post" /></Field><Field label="Your post"><textarea required rows={5} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} placeholder="Write your post or paste a saved draft…" /></Field><Field label="Platform"><select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>{platforms.map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Date and time"><input type="datetime-local" required value={form.scheduledAt} onChange={(e) => setForm({ ...form, scheduledAt: e.target.value })} /></Field><Button disabled={busy} className="button-full"><CalendarDays size={16} />{busy ? "Adding…" : "Add to calendar"}</Button></form></div>
     <section className="panel upcoming-panel"><div className="panel-heading"><div><span className="eyebrow">ON THE HORIZON</span><h2>Posts this month</h2></div></div>{posts.length ? <div className="upcoming-list">{posts.map((post) => <article className="upcoming-row" key={post.id}><div className="upcoming-date"><strong>{new Date(post.scheduledAt).getDate()}</strong><span>{new Date(post.scheduledAt).toLocaleString("en", { month: "short" })}</span></div><div className="upcoming-main"><strong>{post.title}</strong><p>{post.text}</p></div><span className={`status-pill ${post.status.toLowerCase()}`}>{post.status.toLowerCase()}</span><input className="calendar-date-edit" aria-label={`Reschedule ${post.title}`} type="datetime-local" defaultValue={localDateTime(new Date(post.scheduledAt))} onBlur={(event) => { if (event.currentTarget.value && new Date(event.currentTarget.value).getTime() !== new Date(post.scheduledAt).getTime()) void updatePost(post, { scheduledAt: new Date(event.currentTarget.value).toISOString() }); }} /><select aria-label="Update status" value={post.status} onChange={(e) => void updatePost(post, { status: e.target.value })}><option value="DRAFT">Draft</option><option value="SCHEDULED">Scheduled</option><option value="PUBLISHED">Published</option></select><button className="icon-button" onClick={() => beginEdit(post)} aria-label="Edit calendar post"><Pencil size={15} /></button><button className="icon-button delete-action" onClick={() => void remove(post)} aria-label="Delete calendar post"><Trash2 size={16} /></button></article>)}</div> : <EmptyState title="A little room on the calendar" detail="Add your first post above, or schedule one from the generator." action={<Link to="/app/generate" className="button secondary">Create a post <ArrowRight size={14} /></Link>} />}</section>
-    {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><div className="modal-card"><div className="modal-heading"><div><span className="eyebrow">EDIT SCHEDULED POST</span><h2>Adjust the plan.</h2></div><button className="icon-button" onClick={() => setEditing(null)} aria-label="Close edit dialog"><X size={18} /></button></div><div className="form-stack"><Field label="Post title"><input value={editForm.title} onChange={(event) => setEditForm({ ...editForm, title: event.target.value })} /></Field><Field label="Post text"><textarea rows={8} value={editForm.text} onChange={(event) => setEditForm({ ...editForm, text: event.target.value })} /></Field><Field label="Date and time"><input type="datetime-local" value={editForm.scheduledAt} onChange={(event) => setEditForm({ ...editForm, scheduledAt: event.target.value })} /></Field></div><div className="modal-actions"><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button><Button onClick={() => void saveCalendarEdit()}><Save size={15} /> Save changes</Button></div></div></div>}
+    {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><div className="modal-card"><div className="modal-heading"><div><span className="eyebrow">EDIT SCHEDULED POST</span><h2>Adjust the plan.</h2></div><button className="icon-button" aria-label="Close editor" onClick={() => setEditing(null)} aria-label="Close edit dialog"><X size={18} /></button></div><div className="form-stack"><Field label="Post title"><input value={editForm.title} onChange={(event) => setEditForm({ ...editForm, title: event.target.value })} /></Field><Field label="Post text"><textarea rows={8} value={editForm.text} onChange={(event) => setEditForm({ ...editForm, text: event.target.value })} /></Field><Field label="Date and time"><input type="datetime-local" value={editForm.scheduledAt} onChange={(event) => setEditForm({ ...editForm, scheduledAt: event.target.value })} /></Field></div><div className="modal-actions"><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button><Button onClick={() => void saveCalendarEdit()}><Save size={15} /> Save changes</Button></div></div></div>}
   </>;
 }
 

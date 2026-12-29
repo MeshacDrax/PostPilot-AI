@@ -1,6 +1,7 @@
+import { Wordmark } from "../components/Wordmark";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Command, Sparkles } from "lucide-react";
+import { ArrowLeft, Sparkles } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api, errorMessage } from "../services/api";
 import { Button, Field, Notice } from "../components/UI";
@@ -38,12 +39,11 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   return (
     <div className="auth-page">
       <section className="auth-side">
-        <Link to="/" className="brand-lockup"><span className="brand-symbol"><Command size={18} /></span>postpilot<span className="brand-ai">.ai</span></Link>
+        <Link to="/" className="brand-lockup"><Wordmark/></Link>
         <div className="auth-pitch">
           <div className="auth-badge"><Sparkles size={14} /> YOUR CREATIVE CO-PILOT</div>
           <h1>Good content.<br /><em>On repeat.</em></h1>
           <p>Bring your brand voice to every post. Your next great idea is just a few words away.</p>
-          <div className="auth-quote">“We went from staring at a blank page to planning a whole month of content in an afternoon.”<span>— A happier marketing team</span></div>
         </div>
         <div className="auth-side-footer">Thoughtful content, made easier.</div>
       </section>
@@ -98,7 +98,7 @@ export function ForgotPasswordPage() {
   if (code) return <SaveCode code={code} next="/login" />;
   return <div className="auth-page simple-auth">
     <div className="auth-simple-card">
-      <Link to="/" className="brand-lockup"><span className="brand-symbol"><Command size={18} /></span>postpilot<span className="brand-ai">.ai</span></Link>
+      <Link to="/" className="brand-lockup"><Wordmark/></Link>
       <h2>{resetMode ? "Choose a new password" : "Reset your password"}</h2>
       <p className="auth-subtitle">{resetMode ? "Enter your saved one-time code or email reset token." : "Enter your email and we'll help you get back in."}</p>
       {error && <Notice message={error} />}{message && <Notice message={message} kind="success" />}
