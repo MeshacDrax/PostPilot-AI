@@ -116,6 +116,14 @@ npm.cmd run db:seed
 
 ## Deployment
 
+### Single-domain hosting
+
+Run `npm ci` and `npm run build` from the repository root with `VITE_API_URL` unset. Keep both build directories. Set `SERVE_FRONTEND=true` and run `npm start --workspace backend` from the root. Express serves the React app and API on one origin. Set `FRONTEND_URL` to that HTTPS origin and configure production secrets and migrations as described below. Confirm that refreshing `/app/calendar` loads the app and `/api/health` returns JSON.
+
+### Separate hosting
+
+Use HTTPS subdomains of the same site or reverse proxy `/api` through the frontend. Unrelated domains prevent the strict session cookie from working.
+
 - **Frontend:** build `frontend` with `npm run build --workspace frontend`; deploy the generated `frontend/dist` directory to Vercel or another static host. Set `VITE_API_URL` at build time.
 - **Backend:** deploy the Node.js workspace (`npm run build --workspace backend`, then `npm run start --workspace backend`) to Render, Railway, or a VPS.
 - **Database:** use managed MySQL and set `DATABASE_URL`. Apply committed migrations during deployment with `prisma migrate deploy`.

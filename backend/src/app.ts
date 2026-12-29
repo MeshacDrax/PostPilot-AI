@@ -1,3 +1,5 @@
+import path from "node:path";
+import { existsSync } from "node:fs";
 import "./config/loadEnv";
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -35,6 +37,16 @@ app.use("/api/auth", authRoutes);
 app.use("/api/ai", requireAuth, aiRoutes);
 app.use("/api", requireAuth, workspaceRoutes);
 app.use("/api/content", requireAuth, contentRoutes);
+if (process.env.SERVE_FRONTEND === "true") {
+  const root = path.resolve(process.cwd(), "../frontend/dist");
+  const index = path.join(root, "index.html");
+  if (!existsSync(index)) throw new Error("Build the frontend before starting with SERVE_FRONTEND=true.");
+  app.use(express.static(root));
+  app.get(["/", "/login", "/register", "/forgot-password", "/app", "/app/*"], (_req, res) => {
+    res.sendFile(index);
+  });
+}
+
 app.use((_req, res) => res.status(404).json({ success: false, message: "Endpoint not found." }));
 app.use(errorHandler);
 
