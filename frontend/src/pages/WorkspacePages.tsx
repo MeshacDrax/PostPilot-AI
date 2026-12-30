@@ -512,6 +512,30 @@ export function CalendarPage() {
     } catch (failure) { setError(errorText(failure)); }
   };
   useEffect(() => { void reload(); }, [month]);
+  const nextCheck = useRef(new Map<string,number>());
+  useEffect(() => {
+    if (!connected) return;
+    const pending = posts.filter(p => p.bufferId && p.status==="SCHEDULED" && ["scheduled","sending"].includes(p.delivery||""));
+    if (!pending.length) return;
+    let active = true;
+    const check = async () => {
+      if (document.hidden || !active) return;
+      const now=Date.now();
+      const post=pending.find(p=>Date.parse(p.scheduledAt)<=now && (nextCheck.current.get(p.id)||0)<=now);
+      if(!post) return;
+      nextCheck.current.set(post.id,now+60000);
+      try {
+        const {data}=await api.post("/publishing/"+post.id+"/refresh",{});
+        if(active) setPosts(rows=>rows.map(row=>row.id===post.id?data.post:row));
+      } catch {
+        nextCheck.current.set(post.id,Date.now()+120000);
+      }
+    };
+    void check();
+    const timer=window.setInterval(check,15000);
+    document.addEventListener("visibilitychange",check);
+    return ()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",check)};
+  },[connected,posts]);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try { await api.post("/calendar", { ...form, scheduledAt: new Date(form.scheduledAt).toISOString() }); setMonth(new Date(form.scheduledAt)); setMessage("Added to the calendar. Choose Auto-publish below to send it to Buffer."); setForm((current) => ({ ...current, title: "", text: "" })); }
@@ -544,7 +568,7 @@ export function CalendarPage() {
     });
   }, [month, posts]);
   return <>
-    <PageHeading eyebrow="A GENTLE PLAN FOR WHAT'S NEXT" title="Content calendar" description="Save a plan, then choose Auto-publish on a post to schedule it through Buffer. Times use your device’s time zone." />
+    <PageHeading eyebrow="A GENTLE PLAN FOR WHAT'S NEXT" title="Content calendar" description="Save a plan, then choose Auto-publish on a post to schedule it through Buffer. With a saved Buffer connection, delivery status updates automatically. Times use your device’s time zone." />
     <BufferSettings connected={connected} update={setConnected}/>
     {publishing&&<Publisher connected={connected} post={publishing} close={()=>{setPublishing(null);void reload()}} done={msg=>{setPublishing(null);setMessage(msg);setError("");void reload()}}/>}
     {error && <Notice message={error} />}{message && <Notice message={message} kind="success" />}

@@ -1,3 +1,4 @@
+import { syncDelivery } from "./routes/delivery";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import "./config/loadEnv";
@@ -41,6 +42,7 @@ if (process.env.VERCEL && !process.env.DATABASE_URL) {
   }));
 }
 app.get("/api/ready", readinessController);
+app.post("/api/sync-delivery", syncDelivery);
 app.use("/api/auth", authRoutes);
 app.use("/api/ai", requireAuth, aiRoutes);
 app.use("/api/publishing", requireAuth, publishingRoutes);

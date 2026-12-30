@@ -7,7 +7,7 @@ import { encryptAiApiKey } from "./services/aiCredentials";
 const { prisma } = vi.hoisted(() => ({
   prisma: {
     user: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
-    calendarPost: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+    calendarPost: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     brand: { findMany: vi.fn() },
     content: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     subscription: { findUnique: vi.fn() },
@@ -423,5 +423,37 @@ describe("Saved Buffer connection",()=>{
     await request(app).post("/api/publishing/p/refresh").set("Cookie",sessionCookie()).send({}).expect(200);
     expect(f.mock.calls[2][1].headers.Authorization).toBe("Bearer "+apiKey);
     expect(prisma.calendarPost.update.mock.calls[1][0].data.status).toBe("PUBLISHED");
+  });
+});
+
+describe("Background Buffer delivery",()=>{
+  const post={id:"entry",userId:"user-1",bufferId:"remote",status:"SCHEDULED",delivery:"scheduled",scheduledAt:new Date(0),updatedAt:new Date()};
+  beforeEach(()=>{
+    process.env.AI_CREDENTIALS_SECRET="ab".repeat(32);
+    prisma.calendarPost.findUnique.mockResolvedValue(post);
+    prisma.bufferConnection.findUnique.mockResolvedValue({encryptedApiKey:encryptAiApiKey("test-key")});
+  });
+  afterEach(()=>vi.unstubAllGlobals());
+  it("checks the saved post, then ignores repeated events after delivery",async()=>{
+    const {checkDelivery}=await import("./routes/publishing");
+    const f=vi.fn().mockResolvedValue(Response.json({data:{post:{id:"remote",status:"sent"}}}));
+    vi.stubGlobal("fetch",f);
+    const done={...post,delivery:"sent",status:"PUBLISHED"};
+    prisma.calendarPost.update.mockResolvedValue(done);
+    await checkDelivery({id:"entry",attempt:0});
+    expect(prisma.calendarPost.update).toHaveBeenCalledWith({where:{id:"entry",updatedAt:post.updatedAt},data:{delivery:"sent",status:"PUBLISHED"}});
+    prisma.calendarPost.findUnique.mockResolvedValue(done);
+    await checkDelivery({id:"entry",attempt:0});
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("leaves failed lookups and disconnected accounts unchanged",async()=>{
+    const {checkDelivery}=await import("./routes/publishing");
+    const f=vi.fn().mockResolvedValue(new Response(null,{status:503}));
+    vi.stubGlobal("fetch",f);
+    await expect(checkDelivery({id:"entry",attempt:1})).rejects.toThrow();
+    prisma.bufferConnection.findUnique.mockResolvedValue(null);
+    await checkDelivery({id:"entry",attempt:2});
+    expect(prisma.calendarPost.update).not.toHaveBeenCalled();
+    expect(f).toHaveBeenCalledTimes(1);
   });
 });

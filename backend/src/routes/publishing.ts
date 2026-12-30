@@ -286,22 +286,53 @@ router.post(
       where: { id: req.params.id, userId: req.user!.id },
     });
     if (!post?.bufferId) throw new ApiError(404, "No linked Buffer post.");
-    const data = await request(
-      key,
-      "query Post($input:PostInput!){post(input:$input){id status dueAt}}",
-      { input: { id: post.bufferId } },
-    );
-    if (data.post?.id !== post.bufferId || !data.post.status)
-      throw new ApiError(502, "Check this post in Buffer.");
-    const saved = await prisma.calendarPost.update({
-      where: { id: post.id },
-      data: {
-        delivery: data.post.status,
-        status: data.post.status === "sent" ? "PUBLISHED" : "SCHEDULED",
-        ...(data.post.dueAt ? { scheduledAt: new Date(data.post.dueAt) } : {}),
-      },
-    });
+    const saved = await refreshDelivery(post, key);
     res.json({ post: saved });
   }),
 );
 export default router;
+
+async function refreshDelivery(
+  post: { id: string; updatedAt: Date; bufferId: string | null },
+  key: string,
+) {
+  const data = await request(
+    key,
+    "query Post($input:PostInput!){post(input:$input){id status dueAt}}",
+    { input: { id: post.bufferId } },
+  );
+  if (data.post?.id !== post.bufferId || !data.post.status)
+    throw new ApiError(502, "Check this post in Buffer.");
+  const saved = await prisma.calendarPost.update({
+    where: { id: post.id, updatedAt: post.updatedAt },
+    data: {
+      delivery: data.post.status,
+      status: data.post.status === "sent" ? "PUBLISHED" : "SCHEDULED",
+      ...(data.post.dueAt ? { scheduledAt: new Date(data.post.dueAt) } : {}),
+    },
+  });
+  return saved;
+}
+
+export async function checkDelivery(message: unknown) {
+  const { id } = z
+    .object({ id: z.string().min(1) })
+    .parse(message);
+  const post = await prisma.calendarPost.findUnique({ where: { id } });
+  if (
+    !post?.bufferId ||
+    post.status !== "SCHEDULED" ||
+    !["scheduled", "sending"].includes(post.delivery || "")
+  )
+    return;
+  if (post.scheduledAt.getTime() > Date.now()) return;
+  const saved = await prisma.bufferConnection.findUnique({
+    where: { userId: post.userId },
+  });
+  if (!saved) return;
+  const result = await refreshDelivery(
+    post,
+    decryptAiApiKey(saved.encryptedApiKey),
+  );
+  return result;
+}
