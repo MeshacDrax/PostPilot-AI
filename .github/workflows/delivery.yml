@@ -8,10 +8,12 @@ on:
     paths: [.github/workflows/delivery.yml]
 permissions:
   id-token: write
-concurrency: postpilot-delivery
+concurrency:
+  group: postpilot-delivery
+  cancel-in-progress: true
 jobs:
   sync:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 2
     steps:
       - name: Check due posts
