@@ -13,6 +13,7 @@ const { prisma } = vi.hoisted(() => ({
     subscription: { findUnique: vi.fn() },
     favorite: { upsert: vi.fn(), deleteMany: vi.fn() },
     aIConnection: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+    bufferConnection: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
     researchConnection: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -384,4 +385,43 @@ describe("opt-in Buffer scheduling",()=>{
    await send().expect(400);
    expect(prisma.calendarPost.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({data:{delivery:null,destination:null}}));
  });
+});
+
+describe("Saved Buffer connection",()=>{
+  const apiKey="fake-buffer-test-key";
+  const connect=()=>request(app).put("/api/publishing/connection").set("Cookie",sessionCookie()).send({key:apiKey});
+  const channel={id:"x1",service:"twitter",name:"Test",type:"profile",isLocked:false,isDisconnected:false,isQueuePaused:false};
+  const reply=(data:unknown)=>Response.json({data});
+  beforeEach(()=>{process.env.AI_CREDENTIALS_SECRET="ab".repeat(32)});
+  afterEach(()=>vi.unstubAllGlobals());
+  it("verifies, encrypts and disconnects only the signed-in user's key",async()=>{
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(reply({account:{organizations:[{id:"o",name:"Test"}]}})).mockResolvedValueOnce(reply({channels:[channel]})));
+    const r=await connect().expect(200);
+    expect(r.body.channels[0].platform).toBe("X");
+    expect(r.text).not.toContain(apiKey);
+    const saved=prisma.bufferConnection.upsert.mock.calls[0][0];
+    expect(saved.where.userId).toBe("user-1");
+    expect(saved.create.encryptedApiKey).toMatch(/^v1:/);
+    expect(JSON.stringify(saved)).not.toContain(apiKey);
+    await request(app).delete("/api/publishing/connection").set("Cookie",sessionCookie()).expect(200);
+    expect(prisma.bufferConnection.deleteMany).toHaveBeenCalledWith({where:{userId:"user-1"}});
+  });
+  it("does not overwrite the connection on rejection",async()=>{
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(null,{status:401})));
+    await connect().expect(400);
+    expect(prisma.bufferConnection.upsert).not.toHaveBeenCalled();
+  });
+  it("schedules X and refreshes delivery with the owner's stored key",async()=>{
+    prisma.bufferConnection.findUnique.mockResolvedValue({encryptedApiKey:encryptAiApiKey(apiKey)});
+    const post={id:"p",platform:"X",text:"Test",updatedAt:new Date(),scheduledAt:new Date(Date.now()+600000),status:"SCHEDULED"};
+    prisma.calendarPost.findFirst.mockResolvedValueOnce(post).mockResolvedValueOnce({...post,bufferId:"b"});
+    prisma.calendarPost.updateMany.mockResolvedValue({count:1});
+    const f=vi.fn().mockResolvedValueOnce(reply({channel})).mockResolvedValueOnce(reply({createPost:{post:{id:"b",status:"scheduled"}}})).mockResolvedValueOnce(reply({post:{id:"b",status:"sent"}}));
+    vi.stubGlobal("fetch",f);
+    await request(app).post("/api/publishing/p/queue").set("Cookie",sessionCookie()).send({confirm:true,channelId:"x1",ai:true,updatedAt:post.updatedAt.toISOString()}).expect(200);
+    expect(JSON.parse(f.mock.calls[1][1].body).variables.input.metadata.twitter.isAiGenerated).toBe(true);
+    await request(app).post("/api/publishing/p/refresh").set("Cookie",sessionCookie()).send({}).expect(200);
+    expect(f.mock.calls[2][1].headers.Authorization).toBe("Bearer "+apiKey);
+    expect(prisma.calendarPost.update.mock.calls[1][0].data.status).toBe("PUBLISHED");
+  });
 });

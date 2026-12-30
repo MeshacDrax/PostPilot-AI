@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db";
 import { ApiError, asyncHandler } from "../utils/http";
 
+import { encryptAiApiKey, decryptAiApiKey } from "../services/aiCredentials";
 const router = Router();
 const credentials = z.object({
   key: z.string().trim().min(8).max(2048).regex(/^\S+$/),
@@ -62,42 +63,95 @@ async function request(key: string, query: string, variables: object = {}) {
     );
   }
 }
+async function resolveKey(userId: string, supplied?: string) {
+  if (supplied) return supplied;
+  const saved = await prisma.bufferConnection.findUnique({ where: { userId } });
+  if (!saved) throw new ApiError(400, "Connect Buffer on the calendar first.");
+  return decryptAiApiKey(saved.encryptedApiKey);
+}
+router.get(
+  "/connection",
+  asyncHandler(async (req, res) => {
+    const saved = await prisma.bufferConnection.findUnique({
+      where: { userId: req.user!.id },
+      select: { userId: true },
+    });
+    res.set("Cache-Control", "no-store").json({ connected: !!saved });
+  }),
+);
+router.delete(
+  "/connection",
+  asyncHandler(async (req, res) => {
+    await prisma.bufferConnection.deleteMany({
+      where: { userId: req.user!.id },
+    });
+    res.json({ connected: false });
+  }),
+);
+async function discover(key: string) {
+  const account = await request(
+    key,
+    "query { account { organizations { id name } } }",
+  );
+  const orgs = z
+    .array(z.object({ id: z.string(), name: z.string() }))
+    .parse(account.account.organizations);
+  const lists = await Promise.all(
+    orgs.map(async (org) => {
+      const data = await request(
+        key,
+        "query Channels($input: ChannelsInput!) { channels(input:$input) { " +
+          fields +
+          " } }",
+        { input: { organizationId: org.id } },
+      );
+      return channel
+        .array()
+        .parse(data.channels)
+        .filter(available)
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          organization: org.name,
+          platform: platforms[c.service],
+        }));
+    }),
+  );
+  return lists.flat();
+}
+router.put(
+  "/connection",
+  asyncHandler(async (req, res) => {
+    const { key } = credentials.parse(req.body);
+    const userId = req.user!.id;
+    const channels = await discover(key);
+    if (!channels.length)
+      throw new ApiError(
+        400,
+        "No active channels. Check Buffer permissions and paused queues.",
+      );
+    const encryptedApiKey = encryptAiApiKey(key);
+    await prisma.bufferConnection.upsert({
+      where: { userId },
+      create: { userId, encryptedApiKey },
+      update: { encryptedApiKey },
+    });
+    res.set("Cache-Control", "no-store").json({ connected: true, channels });
+  }),
+);
 router.post(
   "/channels",
   asyncHandler(async (req, res) => {
-    const { key } = credentials.parse(req.body);
-    const account = await request(
-      key,
-      "query { account { organizations { id name } } }",
+    const key = await resolveKey(
+      req.user!.id,
+      credentials.partial().parse(req.body).key,
     );
-    const orgs = z
-      .array(z.object({ id: z.string(), name: z.string() }))
-      .parse(account.account.organizations);
-    const lists = await Promise.all(
-      orgs.map(async (org) => {
-        const data = await request(
-          key,
-          "query Channels($input: ChannelsInput!) { channels(input:$input) { " +
-            fields +
-            " } }",
-          { input: { organizationId: org.id } },
-        );
-        return channel
-          .array()
-          .parse(data.channels)
-          .filter(available)
-          .map((c) => ({
-            id: c.id,
-            name: c.name,
-            organization: org.name,
-            platform: platforms[c.service],
-          }));
-      }),
-    );
-    res.set("Cache-Control", "no-store").json({ channels: lists.flat() });
+    res
+      .set("Cache-Control", "no-store")
+      .json({ channels: await discover(key) });
   }),
 );
-const publish = credentials.extend({
+const publish = credentials.partial().extend({
   channelId: z.string().min(1),
   updatedAt: z.string().datetime(),
   confirm: z.literal(true),
@@ -130,8 +184,9 @@ router.post(
       throw new ApiError(400, "Choose a time at least two minutes ahead.");
     if (["Instagram", "TikTok"].includes(post.platform) && !input.media)
       throw new ApiError(400, "A public media URL is required.");
+    const key = await resolveKey(req.user!.id, input.key);
     const data = await request(
-      input.key,
+      key,
       "query Channel($input:ChannelInput!){channel(input:$input){" +
         fields +
         "}}",
@@ -148,19 +203,21 @@ router.post(
         "Choose a connected, active channel for this platform.",
       );
     const metadata =
-      c.service === "instagram"
-        ? {
-            instagram: {
-              type: input.kind === "video" ? "reel" : "post",
-              shouldShareToFeed: true,
-              isAiGenerated: input.ai,
-            },
-          }
-        : c.service === "facebook"
-          ? { facebook: { type: "post" } }
-          : c.service === "tiktok"
-            ? { tiktok: { isAiGenerated: input.ai } }
-            : undefined;
+      c.service === "twitter"
+        ? { twitter: { isAiGenerated: input.ai } }
+        : c.service === "instagram"
+          ? {
+              instagram: {
+                type: input.kind === "video" ? "reel" : "post",
+                shouldShareToFeed: true,
+                isAiGenerated: input.ai,
+              },
+            }
+          : c.service === "facebook"
+            ? { facebook: { type: "post" } }
+            : c.service === "tiktok"
+              ? { tiktok: { isAiGenerated: input.ai } }
+              : undefined;
     const payload = {
       channelId: c.id,
       text: post.text,
@@ -187,7 +244,7 @@ router.post(
         "This post changed or has already been submitted.",
       );
     const answer = await request(
-      input.key,
+      key,
       "mutation Queue($input:CreatePostInput!){createPost(input:$input){... on PostActionSuccess {post{id status}} ... on MutationError {message}}}",
       { input: payload },
     );
@@ -221,7 +278,10 @@ router.post(
 router.post(
   "/:id/refresh",
   asyncHandler(async (req, res) => {
-    const { key } = credentials.parse(req.body);
+    const key = await resolveKey(
+      req.user!.id,
+      credentials.partial().parse(req.body).key,
+    );
     const post = await prisma.calendarPost.findFirst({
       where: { id: req.params.id, userId: req.user!.id },
     });

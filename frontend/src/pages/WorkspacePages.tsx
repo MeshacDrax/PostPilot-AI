@@ -4,7 +4,7 @@ import {
   ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Copy, Heart,
   Pencil, Plus, RefreshCw, Save, Sparkles, Trash2, WandSparkles, X,
 } from "lucide-react";
-import { Publisher } from "../components/Publisher";
+import { Publisher, BufferSettings } from "../components/Publisher";
 import { writeOnDevice } from "../services/writer";
 import { api, errorMessage } from "../services/api";
 import { useLoad } from "../hooks/useLoad";
@@ -493,6 +493,7 @@ export function BrandsPage() {
 }
 
 export function CalendarPage() {
+ const [connected,setConnected]=useState(false);
   const [posts, setPosts] = useState<CalendarPost[]>([]);
   const [publishing,setPublishing]=useState<CalendarPost|null>(null);
   const initial=useLocation().state?.draft;
@@ -544,7 +545,8 @@ export function CalendarPage() {
   }, [month, posts]);
   return <>
     <PageHeading eyebrow="A GENTLE PLAN FOR WHAT'S NEXT" title="Content calendar" description="Save a plan, then choose Auto-publish on a post to schedule it through Buffer. Times use your device’s time zone." />
-    {publishing&&<Publisher post={publishing} close={()=>{setPublishing(null);void reload()}} done={msg=>{setPublishing(null);setMessage(msg);setError("");void reload()}}/>}
+    <BufferSettings connected={connected} update={setConnected}/>
+    {publishing&&<Publisher connected={connected} post={publishing} close={()=>{setPublishing(null);void reload()}} done={msg=>{setPublishing(null);setMessage(msg);setError("");void reload()}}/>}
     {error && <Notice message={error} />}{message && <Notice message={message} kind="success" />}
     <div className="calendar-layout"><section className="panel calendar-panel"><div className="calendar-month"><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} aria-label="Previous month"><ChevronLeft size={19} /></button><h2>{month.toLocaleString("en", { month: "long", year: "numeric" })}</h2><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} aria-label="Next month"><ChevronRight size={19} /></button></div><div className="calendar-grid">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span className="calendar-weekday" key={day}>{day}</span>)}{calendarCells.map(({ date, inMonth, posts: dayPosts }) => <div className={`calendar-cell ${!inMonth ? "outside" : ""} ${date.toDateString() === new Date().toDateString() ? "today" : ""}`} key={date.toISOString()}><span>{date.getDate()}</span>{dayPosts.slice(0, 2).map((post) => <button className={`calendar-event ${post.status.toLowerCase()}`} key={post.id} title={post.title} disabled={!!post.delivery} onClick={() => void updatePost(post, { status: post.status === "PUBLISHED" ? "SCHEDULED" : "PUBLISHED" })}>{post.title}</button>)}{dayPosts.length > 2 && <small>+{dayPosts.length - 2} more</small>}</div>)}</div><div className="calendar-legend"><span><i className="event-dot scheduled" /> Scheduled</span><span><i className="event-dot published" /> Published</span><small>Only manual entries can be marked published here.</small></div></section><form className="panel calendar-form" onSubmit={(event) => void submit(event)}><span className="eyebrow">ADD TO THE PLAN</span><h2>Make a date.</h2><Field label="Post title"><input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="A little title for your post" /></Field><Field label="Your post"><textarea required rows={5} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} placeholder="Write your post or paste a saved draft…" /></Field><Field label="Platform"><select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>{platforms.map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Date and time"><input type="datetime-local" required value={form.scheduledAt} onChange={(e) => setForm({ ...form, scheduledAt: e.target.value })} /></Field><Button disabled={busy} className="button-full"><CalendarDays size={16} />{busy ? "Adding…" : "Add to calendar"}</Button></form></div>
     <section className="panel upcoming-panel"><div className="panel-heading"><div><span className="eyebrow">ON THE HORIZON</span><h2>Posts this month</h2></div></div>{posts.length ? <div className="upcoming-list">{posts.map((post) => <article className="upcoming-row" key={post.id}><div className="upcoming-date"><strong>{new Date(post.scheduledAt).getDate()}</strong><span>{new Date(post.scheduledAt).toLocaleString("en", { month: "short" })}</span></div><div className="upcoming-main"><strong>{post.platform} · {post.title}</strong><p>{post.text}</p></div><span className={`status-pill ${post.status.toLowerCase()}`}>{post.status.toLowerCase()}</span>{post.delivery?<div className="delivery">Buffer · {post.destination} · {post.delivery==="CHECK_BUFFER"?"Check queue before retrying":post.delivery} <a href="https://publish.buffer.com/" target="_blank" rel="noreferrer">Manage in Buffer</a>{post.bufferId&&<button onClick={()=>setPublishing(post)}>Refresh status</button>}</div>:<>

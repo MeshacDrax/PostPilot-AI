@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarPost } from "../types";
 import { api, errorMessage } from "../services/api";
 import { Button, Field, Notice } from "./UI";
@@ -11,10 +11,12 @@ type Channel = {
 };
 export function Publisher({
   post,
+  connected,
   close,
   done,
 }: {
   post: CalendarPost;
+  connected: boolean;
   close: () => void;
   done: (message: string) => void;
 }) {
@@ -56,7 +58,9 @@ export function Publisher({
     setError("");
     try {
       if (action === "channels") {
-        const { data } = await api.post("/publishing/channels", { key });
+        const { data } = await api.post("/publishing/channels", {
+          key: key || undefined,
+        });
         const matches = data.channels.filter(
           (c: Channel) => c.platform === post.platform,
         );
@@ -71,7 +75,7 @@ export function Publisher({
         const { data } = await api.post(
           "/publishing/" + post.id + "/" + action,
           {
-            key,
+            key: key || undefined,
             channelId,
             updatedAt: post.updatedAt,
             media: media.trim() || undefined,
@@ -105,41 +109,47 @@ export function Publisher({
           {post.platform} · {when}
         </strong>
         <p className="review-copy">{post.text}</p>
-        <p>
-          Connect your channel in{" "}
-          <a
-            href="https://publish.buffer.com/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Buffer
-          </a>
-          , then create a{" "}
-          <a
-            href="https://publish.buffer.com/settings/api"
-            target="_blank"
-            rel="noreferrer"
-          >
-            personal API key
-          </a>{" "}
-          with organization, channel and post read access plus post write
-          access. PostPilot uses the key for this dialog only.
-        </p>
-        <Field label="Buffer API key">
-          <input
-            required
-            type="password"
-            minLength={8}
-            autoComplete="off"
-            disabled={busy}
-            value={key}
-            onChange={(e) => {
-              setKey(e.target.value.trim());
-              setChannels([]);
-              setChannel("");
-            }}
-          />
-        </Field>
+        {connected ? (
+          <p>Using your saved Buffer connection.</p>
+        ) : (
+          <>
+            <p>
+              Connect your channel in{" "}
+              <a
+                href="https://publish.buffer.com/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Buffer
+              </a>
+              , then create a{" "}
+              <a
+                href="https://publish.buffer.com/settings/api"
+                target="_blank"
+                rel="noreferrer"
+              >
+                personal API key
+              </a>{" "}
+              with organization, channel and post read access plus post write
+              access. PostPilot uses the key for this dialog only.
+            </p>
+            <Field label="Buffer API key">
+              <input
+                required
+                type="password"
+                minLength={8}
+                autoComplete="off"
+                disabled={busy}
+                value={key}
+                onChange={(e) => {
+                  setKey(e.target.value.trim());
+                  setChannels([]);
+                  setChannel("");
+                }}
+              />
+            </Field>
+          </>
+        )}
         {action === "queue" && (
           <>
             <Field label="Publish to">
@@ -214,5 +224,122 @@ export function Publisher({
         </div>
       </form>
     </div>
+  );
+}
+
+export function BufferSettings({
+  connected,
+  update,
+}: {
+  connected: boolean;
+  update: (value: boolean) => void;
+}) {
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const [names, setNames] = useState("");
+  const url = "/publishing/connection";
+  useEffect(() => {
+    let active = true;
+    api
+      .get(url)
+      .then(({ data }) => {
+        if (active) update(data.connected);
+      })
+      .catch((e) => {
+        if (active) setError(errorMessage(e));
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [update]);
+  return (
+    <details
+      className="panel"
+      style={{ padding: "18px", marginBottom: "18px" }}
+    >
+      <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+        {busy
+          ? "Checking Buffer…"
+          : connected
+            ? "Buffer connected"
+            : "Connect Buffer"}
+      </summary>
+      <form
+        style={{ display: "grid", gap: "12px", marginTop: "12px" }}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (
+            busy ||
+            (connected &&
+              !window.confirm(
+                "Remove the saved Buffer key? Existing posts will still publish through Buffer.",
+              ))
+          )
+            return;
+          setBusy(true);
+          setError("");
+          try {
+            const { data } = connected
+              ? await api.delete(url)
+              : await api.put(url, { key });
+            setKey("");
+            update(data.connected);
+            setNames(
+              data.channels
+                ?.map((c: Channel) => c.platform + " · " + c.name)
+                .join(", ") || "",
+            );
+          } catch (e) {
+            setError(errorMessage(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {connected ? (
+          <p>
+            {names} Choose Auto-publish on a calendar entry to review the
+            channel and time. Disconnecting removes the saved key. Manage
+            scheduled posts in Buffer.
+          </p>
+        ) : (
+          <>
+            <p>
+              Create a{" "}
+              <a
+                href="https://publish.buffer.com/settings/api"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Buffer API key
+              </a>{" "}
+              with read access to organizations, channels and posts, plus write
+              access to posts. PostPilot encrypts it for your account. Saving it
+              does not publish anything.
+            </p>
+            <Field label="Buffer API key">
+              <input
+                type="password"
+                autoComplete="off"
+                required
+                minLength={8}
+                maxLength={2048}
+                disabled={busy}
+                value={key}
+                onChange={(e) => setKey(e.target.value.trim())}
+              />
+            </Field>
+          </>
+        )}
+        {error && <Notice message={error} />}
+        <Button type="submit" disabled={busy}>
+          {connected ? "Disconnect Buffer" : "Verify and save"}
+        </Button>
+      </form>
+    </details>
   );
 }
