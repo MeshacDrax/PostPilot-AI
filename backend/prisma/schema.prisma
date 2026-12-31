@@ -32,6 +32,7 @@ enum AiProvider {
 }
 
 model User {
+  payments            Payment[]
   id                  String               @id @default(cuid())
   name                String
   email               String               @unique @db.VarChar(254)
@@ -223,4 +224,15 @@ model BufferConnection {
   userId          String @id
   encryptedApiKey String @db.Text
   user            User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  reference String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan
+  amount Int
+  createdAt DateTime @default(now())
+  appliedAt DateTime?
+  @@index([userId])
 }

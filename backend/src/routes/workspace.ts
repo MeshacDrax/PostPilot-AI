@@ -1,13 +1,16 @@
+import { billing, checkout, confirm, prices } from "./payments";
 import { Router } from "express";
 import { ContentStatus, Plan, UsageStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db";
 import { generateHashtags, generateIdeas } from "../services/ai";
-import { ensureCanCreateBrand, ensurePlan, finishGeneration, PLAN_LIMITS, reserveGeneration } from "../services/usage";
+import { effectivePlan, ensureCanCreateBrand, ensurePlan, finishGeneration, PLAN_LIMITS, reserveGeneration } from "../services/usage";
 import { asyncHandler, ApiError } from "../utils/http";
 import { platformSchema } from "../validators/content";
 
 const router = Router();
+router.post("/subscription/checkout", checkout);
+router.post("/subscription/confirm", confirm);
 
 const brandSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -236,7 +239,7 @@ router.get(
   "/subscription",
   asyncHandler(async (req, res) => {
     const subscription = await prisma.subscription.findUnique({ where: { userId: req.user!.id } });
-    const plan = subscription?.plan ?? Plan.FREE;
+    const plan = effectivePlan(subscription);
     const monthStart = new Date();
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
@@ -259,7 +262,8 @@ router.get(
           brands,
         },
         availablePlans: Object.values(Plan),
-        billingEnabled: false,
+        expiresAt: plan === Plan.FREE ? null : subscription?.renewsAt,
+        billingEnabled: !!billing(), prices, rate: billing()?.rate,
       },
     });
   }),

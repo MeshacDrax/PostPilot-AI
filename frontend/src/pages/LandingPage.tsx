@@ -273,6 +273,10 @@ export function LandingPage() {
               5 generations per month · 10 saved posts
               <br />1 brand profile · Basic templates
             </p>
+            <p>
+              <strong>Monthly plans in USD</strong>
+              <br />Creator $20 · Business $49 · Agency $72
+            </p>
             <Link className="pp-btn" to="/register">
               Create an account <ArrowRight size={17} />
             </Link>

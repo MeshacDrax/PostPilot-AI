@@ -1,3 +1,4 @@
+import { effectivePlan } from "../services/usage";
 import { createHash, randomBytes } from "node:crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
@@ -152,10 +153,10 @@ router.get(
   asyncHandler(async (req, res) => {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
-      select: { id: true, name: true, email: true, subscription: { select: { plan: true } } },
+      select: { id: true, name: true, email: true, subscription: { select: { plan: true, renewsAt: true } } },
     });
     if (!user) throw new ApiError(401, "Account no longer exists.");
-    res.json({ success: true, user });
+    res.json({ success: true, user: { ...user, subscription: { plan: effectivePlan(user.subscription) } } });
   }),
 );
 

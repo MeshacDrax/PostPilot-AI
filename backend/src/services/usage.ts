@@ -2,6 +2,11 @@ import { Plan, Prisma, UsageStatus } from "@prisma/client";
 import { prisma } from "../db";
 import { ApiError } from "../utils/http";
 
+export function effectivePlan(subscription: { plan: Plan; renewsAt: Date | null } | null): Plan {
+  if (!subscription || (subscription.renewsAt && subscription.renewsAt <= new Date())) return Plan.FREE;
+  return subscription.plan;
+}
+
 export const PLAN_LIMITS: Record<Plan, { generations: number; savedPosts: number | null; brands: number | null }> = {
   FREE: { generations: 5, savedPosts: 10, brands: 1 },
   CREATOR: { generations: 100, savedPosts: null, brands: 1 },
@@ -18,7 +23,7 @@ export async function reserveGeneration(userId: string, action: string, generati
       return await prisma.$transaction(
         async (tx) => {
           const subscription = await tx.subscription.findUnique({ where: { userId } });
-          const plan = subscription?.plan ?? Plan.FREE;
+          const plan = effectivePlan(subscription);
           const limit = PLAN_LIMITS[plan].generations;
           const count = await tx.aIUsage.aggregate({
             where: {
@@ -64,17 +69,17 @@ export async function finishGeneration(id: string, success: boolean, tokensUsed?
 
 export async function ensureCanSave(userId: string) {
   const subscription = await prisma.subscription.findUnique({ where: { userId } });
-  const limit = PLAN_LIMITS[subscription?.plan ?? Plan.FREE].savedPosts;
+  const limit = PLAN_LIMITS[effectivePlan(subscription)].savedPosts;
   if (limit === null) return;
   const count = await prisma.content.count({ where: { userId, isSaved: true } });
   if (count >= limit) {
-    throw new ApiError(402, `Saved post limit reached for the ${subscription?.plan ?? Plan.FREE} plan.`);
+    throw new ApiError(402, `Saved post limit reached for the ${effectivePlan(subscription)} plan.`);
   }
 }
 
 export async function ensureCanCreateBrand(userId: string) {
   const subscription = await prisma.subscription.findUnique({ where: { userId } });
-  const limit = PLAN_LIMITS[subscription?.plan ?? Plan.FREE].brands;
+  const limit = PLAN_LIMITS[effectivePlan(subscription)].brands;
   if (limit !== null && (await prisma.brand.count({ where: { userId } })) >= limit) {
     throw new ApiError(402, "Your plan does not allow another brand profile.");
   }
@@ -82,7 +87,7 @@ export async function ensureCanCreateBrand(userId: string) {
 
 export async function ensurePlan(userId: string, allowedPlans: Plan[], feature: string) {
   const subscription = await prisma.subscription.findUnique({ where: { userId } });
-  const plan = subscription?.plan ?? Plan.FREE;
+  const plan = effectivePlan(subscription);
   if (!allowedPlans.includes(plan)) {
     throw new ApiError(402, `${feature} is not available on the ${plan} plan.`);
   }

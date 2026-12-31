@@ -1,3 +1,4 @@
+import { webhook } from "./routes/payments";
 import { syncDelivery } from "./routes/delivery";
 import path from "node:path";
 import { existsSync } from "node:fs";
@@ -23,6 +24,7 @@ app.disable("x-powered-by");
 if (process.env.VERCEL) app.set("trust proxy", 1);
 app.use(helmet());
 app.use(cors({ origin: frontendUrl, credentials: true }));
+app.post("/api/payments/webhook", express.raw({ type: "application/json", limit: "128kb" }), webhook);
 app.use(express.json({ limit: "32kb" }));
 app.use(cookieParser());
 app.use(

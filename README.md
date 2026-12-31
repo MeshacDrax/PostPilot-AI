@@ -171,3 +171,12 @@ The landing page sample uses a [Manarola photograph from Unsplash](https://image
 In Generate Content, select **Free device AI** to download SmolLM2-135M-Instruct (~160 MB plus runtime) on first use. Inference runs in your browser. Generated drafts are saved to your account and count toward plan limits. Review the wording before posting.
 
 Connect a channel in Buffer and create a personal key under Settings → API with organization, channel and post read access and post write access. In Calendar, save a future post, select **Auto-publish**, enter the key, choose the channel and confirm. Use Connect Buffer on the calendar to verify and save an encrypted key for your account, or enter it for one request in the publishing dialog. Buffer handles delivery even when PostPilot is closed. Editing or cancelling a submitted post happens in Buffer. With a saved connection, the open calendar checks due posts automatically. GitHub Actions also requests a sync every five minutes, subject to runner availability. The job uses GitHub OIDC on main and requires no repository secrets. For one-time keys, use **Refresh status**. If confirmation is lost, check Buffer before resubmitting to prevent duplicates. Existing calendar entries stay manual until explicitly submitted.
+
+### Optional Paystack Kenya checkout
+
+Paid plans grant one calendar month with manual renewal. Generation quotas reset at the start of each calendar month. Checkout stays disabled until configured.
+
+1. Verify the merchant and M-PESA settlement wallet in Paystack. Never use a merchant wallet number as the customer phone number.
+2. Configure the Paystack webhook at https://postpilot-ai-meshacdrax.vercel.app/api/payments/webhook for production. Use a separate HTTPS host and test database for sandbox tests.
+3. Set server-only PAYSTACK_SECRET_KEY in Vercel (test key outside production, live key in production), FRONTEND_URL to the HTTPS site origin and KES_PER_USD to the merchant-approved exchange rate. Review and update the rate manually and redeploy on changes. The KES amount is locked at checkout.
+4. Test a successful payment, cancellation and a duplicate webhook in test mode first. Confirm the subscription end date and reconcile the merchant payout separately. Review conflicting simultaneous plan purchases, refunds and disputes manually in Paystack.

@@ -457,3 +457,14 @@ describe("Background Buffer delivery",()=>{
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+it("rejects forged Paystack events", async () => {
+  vi.stubEnv("VERCEL_ENV","preview").stubEnv("PAYSTACK_SECRET_KEY","sk_test_dummy")
+    .stubEnv("FRONTEND_URL","https://example.org").stubEnv("KES_PER_USD","130");
+  try {
+    await request(app).post("/api/payments/webhook").set("x-paystack-signature","a".repeat(128))
+      .send({event:"charge.success"}).expect(401);
+    await request(app).post("/api/subscription/checkout").set("Cookie",sessionCookie())
+      .send({plan:"CREATOR",amount:1}).expect(409);
+  } finally { vi.unstubAllEnvs(); }
+});

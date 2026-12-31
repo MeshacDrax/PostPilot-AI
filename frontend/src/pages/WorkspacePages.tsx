@@ -594,19 +594,60 @@ export function AnalyticsPage() {
 }
 
 const planOptions = [
-  { name: "FREE", price: "$0", description: "A calm start for your content journey.", generations: "5 AI generations / month", details: ["10 saved posts", "Basic templates", "1 brand profile"] },
-  { name: "CREATOR", price: "Coming soon", description: "For people who post with purpose.", generations: "100 AI generations / month", details: ["Unlimited saved posts", "All templates", "Brand kit + calendar", "Hashtag helper"] },
-  { name: "BUSINESS", price: "Coming soon", description: "For growing teams and busy brands.", generations: "500 AI generations / month", details: ["Unlimited content", "Multiple brand profiles", "Advanced AI tools", "Business analytics"] },
-  { name: "AGENCY", price: "Let's talk", description: "Room for clients, collaboration, and more.", generations: "Large fair-use allowance", details: ["Multiple client brands", "Advanced analytics", "Team and client workspaces (coming soon)"] },
+  { name: "FREE", description: "A calm start for your content journey.", generations: "5 AI generations / month", details: ["10 saved posts", "Basic templates", "1 brand profile"] },
+  { name: "CREATOR", description: "For people who post with purpose.", generations: "100 AI generations / month", details: ["Unlimited saved posts", "All templates", "Brand kit + calendar", "Hashtag helper"] },
+  { name: "BUSINESS", description: "For growing teams and busy brands.", generations: "500 AI generations / month", details: ["Unlimited saved posts", "Multiple brand profiles", "Advanced AI tools", "Business analytics"] },
+  { name: "AGENCY", description: "Room for clients, collaboration, and more.", generations: "10,000 AI generations / month", details: ["Multiple client brands", "Analytics", "Team and client workspaces (coming soon)"] },
 ];
+type Subscription = {
+  plan: string; usage: { generations: number }; limits: { generations: number };
+  billingEnabled: boolean; prices: Record<string, number>; rate?: number; expiresAt?: string;
+};
 export function SubscriptionPage() {
-  const [subscription, setSubscription] = useState<{ plan: string; usage: { generations: number }; limits: { generations: number }; billingEnabled: boolean } | null>(null);
+  const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { void api.get("/subscription").then(({ data }) => setSubscription(data.subscription)).catch((failure) => setError(errorText(failure))); }, []);
+  const [busy, setBusy] = useState(false);
+  const reference = new URLSearchParams(window.location.search).get("reference");
+  useEffect(() => {
+    async function load() {
+      if (reference) {
+        const result = await api.post("/subscription/confirm", { reference });
+        if (result.data.verified) {
+          window.location.replace("/app/subscription");
+          return;
+        }
+        setError("Payment is unconfirmed. Refresh to check again before making another payment.");
+      }
+      setSubscription((await api.get("/subscription")).data.subscription);
+    }
+    void load().catch(failure => setError(errorText(failure)));
+  }, [reference]);
+  async function pay(plan: string, amount: number) {
+    setBusy(true);
+    try {
+      const { data } = await api.post("/subscription/checkout", { plan, amount });
+      window.location.assign(data.url);
+    } catch (failure) {
+      setError(errorText(failure));
+      setBusy(false);
+    }
+  }
   return <>
     <PageHeading eyebrow="ROOM TO GROW, YOUR WAY" title="Plans & usage" description="A clear view of your plan, with room to find your next one." />
     {error && <Notice message={error} />}
-    {subscription && <><div className="panel usage-panel"><div><span className="eyebrow">YOUR CURRENT PLAN</span><h2>{subscription.plan} <span className="status-pill scheduled">ACTIVE</span></h2><p>{subscription.usage.generations} of {subscription.limits.generations} AI generations used this month</p></div><div className="usage-meter"><span style={{ width: `${Math.min(100, subscription.usage.generations / subscription.limits.generations * 100)}%` }} /></div></div><div className="plan-grid">{planOptions.map((plan) => <article className={`plan-card ${subscription.plan === plan.name ? "current" : ""}`} key={plan.name}><div className="plan-card-heading"><h3>{plan.name}</h3>{subscription.plan === plan.name && <span className="default-pill">CURRENT PLAN</span>}</div><p>{plan.description}</p><div className="plan-card-price">{plan.price}</div><strong className="plan-generation">{plan.generations}</strong><ul>{plan.details.map((detail) => <li key={detail}><Check size={15} />{detail}</li>)}</ul>{plan.name === "FREE" ? <span className="plan-current-action">Your starting plan</span> : <a className={`button ${plan.name === "CREATOR" ? "primary" : "secondary"} button-full`} href="mailto:hello@postpilot.ai?subject=PostPilot%20plan%20enquiry">Ask about {plan.name.toLowerCase()} <ArrowRight size={14} /></a>}</article>)}</div><p className="billing-note">Plan upgrades are not processed in this MVP. Paid-plan billing and checkout need a payment provider integration. Business/agency team workspaces and advanced analytics are also planned, not active. Features and usage limits are enforced by the backend.</p></>}
+    {subscription && <><div className="panel usage-panel"><div><span className="eyebrow">YOUR CURRENT PLAN</span><h2>{subscription.plan} <span className="status-pill scheduled">ACTIVE</span></h2><p>{subscription.usage.generations} of {subscription.limits.generations} AI generations used this month</p></div><div className="usage-meter"><span style={{ width: `${Math.min(100, subscription.usage.generations / subscription.limits.generations * 100)}%` }} /></div></div><div className="plan-grid">{planOptions.map((plan) => <article className={`plan-card ${subscription.plan === plan.name ? "current" : ""}`} key={plan.name}><div className="plan-card-heading"><h3>{plan.name}</h3>{subscription.plan === plan.name && <span className="default-pill">CURRENT PLAN</span>}</div><p>{plan.description}</p><div className="plan-card-price">${subscription.prices[plan.name] ?? 0} <small>USD / month</small></div><strong className="plan-generation">{plan.generations}</strong><ul>{plan.details.map((detail) => <li key={detail}><Check size={15} />{detail}</li>)}</ul>{plan.name === "FREE" ? (
+      <span className="plan-current-action">Your starting plan</span>
+    ) : subscription.billingEnabled && subscription.rate && subscription.plan === "FREE" && !reference ? (
+      <button className="button primary button-full" disabled={busy}
+        onClick={() => pay(plan.name, Math.round(subscription.prices[plan.name] * subscription.rate! * 100))}>
+        Pay KES {(Math.round(subscription.prices[plan.name] * subscription.rate * 100) / 100).toLocaleString("en-KE")}
+      </button>
+    ) : <span className="plan-current-action">{subscription.billingEnabled ? "Checkout paused" : "Coming soon"}</span>}
+    </article>)}</div>
+    <p className="billing-note">
+      {subscription.expiresAt && "Access ends " + new Date(subscription.expiresAt).toLocaleDateString() + ". "}
+      {subscription.billingEnabled ? "Pay for one month by M-PESA or card with Paystack. Renew manually when access ends." : "Paid plans are coming soon. Free accounts remain available."}
+    </p></>}
   </>;
 }
 
