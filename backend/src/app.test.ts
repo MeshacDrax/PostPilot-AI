@@ -6,7 +6,7 @@ import { encryptAiApiKey } from "./services/aiCredentials";
 
 const { prisma } = vi.hoisted(() => ({
   prisma: {
-    user: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
+    user: { findUniqueOrThrow: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
     calendarPost: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     brand: { findMany: vi.fn() },
     content: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
@@ -467,4 +467,30 @@ it("rejects forged Paystack events", async () => {
     await request(app).post("/api/subscription/checkout").set("Cookie",sessionCookie())
       .send({plan:"CREATOR",amount:1}).expect(409);
   } finally { vi.unstubAllEnvs(); }
+});
+
+it.each([["CREATOR",260000],["BUSINESS",637000],["AGENCY",936000]])("initializes %s checkout with M-PESA and card", async (plan, amount) => {
+  vi.stubEnv("VERCEL_ENV","preview").stubEnv("PAYSTACK_SECRET_KEY","sk_test_dummy")
+    .stubEnv("FRONTEND_URL","https://example.org").stubEnv("KES_PER_USD","130");
+  const create = vi.fn();
+  Object.assign(prisma, {payment: { create }});
+  prisma.user.findUniqueOrThrow.mockResolvedValue({email:"buyer@example.com", subscription:null});
+  const gateway = vi.fn(async (_url: string, options: RequestInit) => {
+    const body = JSON.parse(String(options.body));
+    return Response.json({status:true, data:{reference:body.reference, authorization_url:"https://checkout.paystack.com/test"}});
+  });
+  vi.stubGlobal("fetch",gateway);
+  try {
+    await request(app).post("/api/subscription/checkout").set("Cookie",sessionCookie())
+      .send({plan,amount}).expect(200,{url:"https://checkout.paystack.com/test"});
+    const { reference } = create.mock.calls[0][0].data;
+    expect(JSON.parse(String(gateway.mock.calls[0][1].body))).toEqual({
+      amount,reference,email:"buyer@example.com",currency:"KES",channels:["mobile_money","card"],
+      callback_url:"https://example.org/app/subscription",
+    });
+  } finally {
+    Reflect.deleteProperty(prisma,"payment");
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
 });
